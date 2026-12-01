@@ -68,6 +68,11 @@ class Users_Contact extends Base_Users_Contact
 			'before'
 		);
 		if (!$skipAccess && $canAddContact !== true) {
+			if ($canAddContact === false) {
+				// A handler said no (e.g. Communities' role table): that is final,
+				// not "no opinion" for Users::canManageContacts() to overrule.
+				throw new Users_Exception_NotAuthorized();
+			}
 			Users::canManageContacts($asUserId, $userId, $label, true);
 		}
 		Users_User::fetch($userId, true);
@@ -180,6 +185,11 @@ class Users_Contact extends Base_Users_Contact
 			'before'
 		);
 		if (!$skipAccess && $canRemoveContact !== true) {
+			if ($canRemoveContact === false) {
+				// A handler said no (e.g. Communities' role table): that is final,
+				// not "no opinion" for Users::canManageContacts() to overrule.
+				throw new Users_Exception_NotAuthorized();
+			}
 			Users::canManageContacts($asUserId, $userId, $label, true);
 		}
 		$contact = new Users_Contact();
