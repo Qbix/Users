@@ -345,7 +345,20 @@
 
     /**
      * Create a stream embed iframe pointing at the Streams/embed route.
-     * Convenience wrapper over Embed(); same options plus publisherId and streamName.
+     * Convenience wrapper over Embed(); same options plus publisherId
+     * and streamName.
+     *
+     * Additional option:
+     *   callbackUrl (String, http(s) only): if set, any embed action
+     *     whose configured returnShape is "callbackUrl" will navigate
+     *     the iframe to <callbackUrl>?data=<json-encoded-payload> on
+     *     fire, instead of postMessaging up. The URL is passed to the
+     *     iframe via its own location hash (stays client-side, never
+     *     reaches the Qbix server). Use this when postMessage cannot
+     *     deliver -- e.g. the iframe is being intercepted by a browser
+     *     extension that serves its own content from the extension
+     *     origin, so the parent and iframe no longer share a stable
+     *     origin pair.
      */
     Embed.stream = function (opts) {
         if (!opts || !opts.publisherId || !opts.streamName) {
@@ -354,9 +367,22 @@
         if (!Embed.origin) {
             throw new Error('Q.Users.Embed.stream: Qbix origin not detected; set script src or opts.origin');
         }
-        opts.url = Embed.origin + '/embed/'
+        var url = Embed.origin + '/embed/'
             + encodeURIComponent(opts.publisherId)
             + '/' + encodeURIComponent(opts.streamName);
+        // callbackUrl travels in the iframe's own location hash so it
+        // stays client-side (the Qbix server never sees it) and the
+        // in-iframe runtime can read it via location.hash at action time.
+        // Validated to be http(s) here so a hostile host can't inject a
+        // javascript: or data: URL via this option.
+        if (typeof opts.callbackUrl === 'string' && opts.callbackUrl) {
+            var validated = originOf(opts.callbackUrl);
+            if (!validated) {
+                throw new Error('Q.Users.Embed.stream: callbackUrl must be http(s)');
+            }
+            url += '#callbackUrl=' + encodeURIComponent(opts.callbackUrl);
+        }
+        opts.url = url;
         return Embed(opts);
     };
 
