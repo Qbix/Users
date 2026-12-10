@@ -529,7 +529,7 @@
 				return;
 			}
 			var nonce = Date.now();
-			fields[Users.signatures.nonceField] = nonce;
+			fields[(Users.signatures || {}).nonceField || 'Q_Users_nonce'] = nonce;
 			found = true;
 			var fieldNames = Q.isArrayLike(v) ? v : Object.keys(fields);
 			Users.sign(fields, function (err, fields) {
