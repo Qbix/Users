@@ -2235,15 +2235,6 @@ abstract class Users extends Base_Users
 						);
 					}
 					break;
-				case 'facebook':
-				case 'twitter':
-					if (!is_numeric($identifier)) {
-						throw new Q_Exception_WrongValue(
-							array('field' => 'address', 'range' => 'numeric xid')
-						);
-					}
-					$normalized = $identifier;
-					break;
 				case 'ios':
 				case 'android':
 				case 'web3':
@@ -2255,7 +2246,12 @@ abstract class Users extends Base_Users
 					$normalized = $identifier;
 					break;
 				default:
-					$normalized = Q_Utils::normalize($identifier);
+					$result = null;
+					Q::event('Users/identifierType',
+						@compact('type', 'identifier'), 'before', false, $result);
+					$normalized = ($result !== null)
+						? $result
+						: Q_Utils::normalize($identifier);
 					break;
 			}
 			$hashed = Q_Utils::hash($normalized);
@@ -2675,15 +2671,7 @@ abstract class Users extends Base_Users
 			array('name' => 'property', 'value' => 'twitter:card', 'content' => 'summary_large_image'),
 			array('name' => 'property', 'value' => 'og:type', 'content' => 'website'),
 		);
-		if ($fbApps = Q_Config::get('Users', 'apps', 'facebook', array())) {
-			$app = Q::app();
-			$fbApp = isset($fbApps[$app]) ? $fbApps[$app] : reset($fbApps);
-			if ($appId = $fbApp['appId']) {
-				$metas = array_merge($metas, array(
-					'name' => 'property', 'value' => 'fb:app_id', 'content' => $appId
-				));
-			}
-		}
+		Q::event('Users/metas', array(), 'before', false, $metas);
 		return $metas;
 	}
 
@@ -2819,4 +2807,4 @@ abstract class Users extends Base_Users
 	/* * * */
 };
 
-include_once(__DIR__.DS."Facebook".DS."polyfills.php");
+// Facebook SDK and polyfills moved to the Facebook plugin.

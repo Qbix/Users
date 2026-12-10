@@ -31,7 +31,7 @@ function Users_before_Q_initialExtras()
 		$loginOptions = Q_Config::get('Users', 'login', array(
 			"identifierType" => 'email,mobile', 
 			"userQueryUri" => 'Users/user',
-			"using" => "native,web3,facebook",
+			"using" => Q_Config::get('Users', 'login', 'using', 'native'),
 			"noRegister" => false,
 			"setLanguage" => true
 		));

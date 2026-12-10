@@ -51,7 +51,6 @@
 			"Db/Row/Users_User/saveExecute": ["Users/after/Users_User_saveExecute"]
 		},
 		"routes@start": {
-			"login/facebook": {"module": "Users", "action": "facebook"},
 			"Q/uploads/Users/:userId/icon/:timestamp/:size.png": {"mobile": "Users", "action": "missingIcon"},
 			"Q/plugins/Users/:action": {"module": "Users"},
 			"Users/oauth": {"module": "Users", "action": "oauth"},
@@ -97,7 +96,7 @@
 				"exclude": ["Users/login", "Users/authenticate", "Users/activate"]
 			},
 			"contentSecurityPolicy": {
-				"script": ["https://connect.facebook.net", "https://query.yahooapis.com", "https://appleid.cdn-apple.com/"]
+				"script": ["https://query.yahooapis.com", "https://appleid.cdn-apple.com/"]
 			}
 		},
 		"javascript": {
