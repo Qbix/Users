@@ -1,0 +1,8 @@
+{
+	"Users": {
+		"endorsement": {
+			"thresholds": {},
+			"cascadeOnRevoke": false
+		}
+	}
+}

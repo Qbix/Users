@@ -25,7 +25,7 @@ class Users_Contact extends Base_Users_Contact
 	{
 		parent::setUp();
 	}
-	
+
 	/**
 	 * Add contact with one or more labels
 	 * @method addContact
@@ -49,10 +49,10 @@ class Users_Contact extends Base_Users_Contact
 	 * @return {array} Array of contacts that are saved
 	 */
 	static function addContact(
-		$userId, 
-		$label, 
-		$contactUserId, 
-		$nickname = '', 
+		$userId,
+		$label,
+		$contactUserId,
+		$nickname = '',
 		$asUserId = null,
 		$unlessExists = false,
 		$skipAccess = false)
@@ -104,17 +104,19 @@ class Users_Contact extends Base_Users_Contact
 		}
 		/**
 		 * @event Users/Contact/addContact {after}
+		 * @param {string} userId
 		 * @param {string} contactUserId
 		 * @param {string} label
+		 * @param {string} asUserId
 		 * @param {array} contacts
 		 */
-		Q::event('Users/Contact/addContact', 
-			@compact('contactUserId', 'label', 'contacts'), 
+		Q::event('Users/Contact/addContact',
+			@compact('userId', 'contactUserId', 'label', 'contacts', 'asUserId'),
 			'after'
 		);
 		return $contacts;
 	}
-	
+
 	/**
 	 * Update a particular contact with a given userId, label, contactId.
 	 * @method updateContact
@@ -152,7 +154,7 @@ class Users_Contact extends Base_Users_Contact
 		$contact->save();
 		return $contact;
 	}
-	
+
 	/**
 	 * Remove contact from label
 	 * @method removeContact
@@ -201,6 +203,18 @@ class Users_Contact extends Base_Users_Contact
 				$s->save();
 			}
 		}
+		/**
+		 * @event Users/Contact/removeContact {after}
+		 * @param {string} userId
+		 * @param {string} label
+		 * @param {string} contactUserId
+		 * @param {string} asUserId
+		 * @param {boolean} removed
+		 */
+		Q::event('Users/Contact/removeContact',
+			@compact('userId', 'label', 'contactUserId', 'asUserId', 'removed'),
+			'after'
+		);
 		return $removed;
 	}
 
@@ -213,7 +227,7 @@ class Users_Contact extends Base_Users_Contact
 	 * @param {string|array|Db_Range|Db_Expression} $labels Optionally filter contacts by label
 	 * @param {array} [$options=array()]
 	 * @param {integer} [$options.limit=false]
-	 * @param {integer} [$options.offset=0] 
+	 * @param {integer} [$options.offset=0]
 	 * @param {boolean} [$options.skipAccess] whether to skip access checks
 	 * @param {string} [$options.asUserId] the user to do access checks as
 	 * @param {string|array} [$options.contactUserId=null] Optionally filter by contactUserId
@@ -242,12 +256,12 @@ class Users_Contact extends Base_Users_Contact
 		}
 		$limit = isset($options['limit']) ? $options['limit'] : null;
 		$offset = isset($options['offset']) ? $options['offset'] : 0;
-		
+
 		$criteria = compact('userId');
 		if (isset($options['contactUserId'])) {
 			$criteria['contactUserId'] = $options['contactUserId'];
 		}
-		
+
 		if ($labels) {
 			if (is_string($labels) and substr($labels, -1) === '/') {
 				$labels = new Db_Range($labels, true, false, true);
@@ -300,7 +314,7 @@ class Users_Contact extends Base_Users_Contact
 		}
 		return array_merge($nativeContacts, $externalContacts);
 	}
-	
+
 	/**
 	 * Check if a contact with this primary key exists, and return it if so
 	 * @method fetchOne
@@ -337,7 +351,7 @@ class Users_Contact extends Base_Users_Contact
 
 	/**
 	 * Retrieve user IDs for contacts
-	 * 
+	 *
 	 * @method fetchUserIds
 	 * @static
 	 * @param {string} $userId The userId to which the contacts are related
