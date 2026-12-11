@@ -449,7 +449,3 @@ Users.appInfo = function (platform, appId)
  * @type Users.Socket
  */
 Users.Socket = Q.require('Users/Socket');
-
-/* * * */
-
-Q.require('Users/ExternalFrom/Facebook');
