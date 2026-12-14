@@ -1264,9 +1264,9 @@
 			options: {
 				url: Q.action('Users/logout'),
 				using: '*',
-				onSuccess: new Q.Event(function (options) {
+				onSuccess: new Q.Event(function (loggedOutOf, options) {
 					var urls = Q.urls || {};
-					Q.handle(options.welcomeUrl
+					Q.handle(Q.getObject("welcomeUrl", options)
 						|| urls[Q.info.app + '/welcome']
 						|| Q.url(''));
 				}, 'Users')
