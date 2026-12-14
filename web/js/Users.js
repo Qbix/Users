@@ -621,8 +621,10 @@
 					nextUrl = options.onboardingUrl;
 				}
 				var url = nextUrl || urls[Q.info.app + '/home'] || Q.url('');
-				Q.handle(url);
 				Q.handle(options.onComplete, Q.Users, [user, options, priv]);
+				if (!options.ignoreRedirect) {
+					Q.handle(url);
+				}				
 			}, 'Users'),
 			onResult: new Q.Event(function Users_login_onResult(user, options, priv) {
 				Q.Dialogs.close(Q.Users.login.dialog);
