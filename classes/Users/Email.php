@@ -304,6 +304,287 @@ class Users_Email extends Base_Users_Email
 		Q::event('Users/resend', @compact('user', 'email'), 'after');
 	}
 
+	/**
+	 * Patterns that mark the beginning of a quoted reply section.
+	 * More specific patterns come first. Each is matched against a
+	 * single trimmed line.
+	 * @property $quotePatterns
+	 * @type array
+	 * @static
+	 */
+	static $quotePatterns = array(
+		// Gmail: "On Mon, Dec 16, 2026 at 5:00 PM Name <email> wrote:"
+		'/^On .{10,80} wrote:\s*$/',
+
+		// Apple Mail: "On Dec 16, 2026, at 5:00 PM, Name <email> wrote:"
+		'/^On .{10,80}, at .{3,20}, .{2,60} wrote:\s*$/',
+
+		// Outlook block header — just the From: line; verified by _isOutlookHeader()
+		'/^From:\s+.+/',
+
+		// Outlook separator (row of underscores)
+		'/^_{10,}\s*$/',
+
+		// Zoho: "---- On Mon, 16 Dec 2026 ... wrote ----"
+		'/^-{4,}\s*On .+ wrote\s*-{4,}\s*$/',
+
+		// Yahoo: "On Monday, December 16, 2026, 05:00:00 PM EST, Name <email> wrote:"
+		'/^On .{10,120},\s+.{2,60}\s+wrote:\s*$/',
+
+		// Generic "wrote:" at end of line (catches most clients)
+		'/wrote:\s*$/',
+
+		// Forwarded message headers
+		'/^-{2,}\s*Forwarded message\s*-{2,}\s*$/',
+		'/^Begin forwarded message:\s*$/',
+
+		// Original Message separator (some corporate clients)
+		'/^-{3,}\s*Original Message\s*-{3,}\s*$/',
+	);
+
+	/**
+	 * Patterns that mark a signature block.
+	 * @property $signaturePatterns
+	 * @type array
+	 * @static
+	 */
+	static $signaturePatterns = array(
+		// RFC 3676 signature delimiter: exactly "-- " followed by newline
+		'/^-- $/',
+
+		// Common variant: just dashes (2–5)
+		'/^-{2,5}$/',
+
+		// Mobile client footers
+		'/^Sent from my (iPhone|iPad|Galaxy|Android|Samsung|Windows Phone|Huawei|Pixel|BlackBerry)/i',
+		'/^Sent from (Yahoo Mail|Outlook|Mail) (for|on) (iOS|Android|Windows)/i',
+		'/^Get Outlook for (iOS|Android)/i',
+		'/^Sent from my (mobile device|phone|tablet)/i',
+	);
+
+	/**
+	 * Strip quoted reply content from a plain-text email body,
+	 * returning only the new text the sender wrote.
+	 *
+	 * Handles quoting styles from Gmail, Outlook, Apple Mail, Zoho,
+	 * Yahoo, Thunderbird, and generic ">" quoting. Also strips
+	 * signature blocks and mobile client footers.
+	 *
+	 * @method stripReply
+	 * @static
+	 * @param {string} $text Plain-text email body
+	 * @return {string} The new reply content, trimmed
+	 */
+	static function stripReply($text)
+	{
+		if (!is_string($text) || !strlen(trim($text))) {
+			return '';
+		}
+
+		// Normalize line endings
+		$text = str_replace("\r\n", "\n", $text);
+		$text = str_replace("\r", "\n", $text);
+
+		$lines = explode("\n", $text);
+		$result = array();
+		$lineCount = count($lines);
+
+		for ($i = 0; $i < $lineCount; $i++) {
+			$line = $lines[$i];
+			$trimmed = trim($line);
+
+			// Check signature patterns
+			if (self::_matchesAny($trimmed, self::$signaturePatterns)) {
+				break;
+			}
+
+			// Check quote patterns
+			if (self::_matchesAny($trimmed, self::$quotePatterns)) {
+				// For the Outlook "From:" pattern, verify it really is
+				// an Outlook header block by checking subsequent lines
+				if (preg_match('/^From:\s+.+/', $trimmed)) {
+					if (self::_isOutlookHeader($lines, $i)) {
+						break;
+					}
+					// Not an Outlook header block — could be content
+					// that happens to start with "From:"
+					$result[] = $line;
+					continue;
+				}
+				break;
+			}
+
+			// Lines starting with ">" — treat 3+ consecutive as a quote block
+			if (preg_match('/^>/', $trimmed)) {
+				$quotedRun = 0;
+				for ($j = $i; $j < $lineCount; $j++) {
+					if (preg_match('/^>/', trim($lines[$j]))) {
+						$quotedRun++;
+					} else {
+						break;
+					}
+				}
+				if ($quotedRun >= 3) {
+					break;
+				}
+				// Fewer than 3 — might be intentional inline quoting
+				$result[] = $line;
+				continue;
+			}
+
+			$result[] = $line;
+		}
+
+		// Trim trailing blank lines
+		while (!empty($result) && trim(end($result)) === '') {
+			array_pop($result);
+		}
+
+		return trim(implode("\n", $result));
+	}
+
+	/**
+	 * Strip reply content from an HTML email body.
+	 * Converts blockquotes to ">" prefixed lines, strips tags,
+	 * decodes entities, then delegates to stripReply().
+	 *
+	 * @method stripReplyHtml
+	 * @static
+	 * @param {string} $html HTML email body
+	 * @return {string} Plain text of just the new reply
+	 */
+	static function stripReplyHtml($html)
+	{
+		if (!is_string($html) || !strlen(trim($html))) {
+			return '';
+		}
+
+		// Convert <blockquote> elements to ">" prefixed lines
+		$text = preg_replace_callback(
+			'/<blockquote[^>]*>(.*?)<\/blockquote>/si',
+			function ($matches) {
+				$inner = strip_tags($matches[1]);
+				$lines = explode("\n", $inner);
+				return "\n" . implode("\n", array_map(function ($l) {
+					return '> ' . $l;
+				}, $lines)) . "\n";
+			},
+			$html
+		);
+
+		// Convert <br> and block-level closing tags to newlines
+		$text = preg_replace('/<br\s*\/?>/i', "\n", $text);
+		$text = preg_replace('/<\/(p|div|tr|li|h[1-6])>/i', "\n", $text);
+
+		// Strip remaining HTML tags
+		$text = strip_tags($text);
+
+		// Decode HTML entities
+		$text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+		// Collapse excessive blank lines
+		$text = preg_replace('/\n{3,}/', "\n\n", $text);
+
+		return self::stripReply($text);
+	}
+
+	/**
+	 * Parse a structured reply-to address to extract routing info.
+	 * Addresses follow the pattern:
+	 *   summary-{streamName}-{YYYY-MM-DD}@{domain}
+	 *   outreach-{contactStreamName}@{domain}
+	 *
+	 * @method parseReplyAddress
+	 * @static
+	 * @param {string} $address The reply-to email address
+	 * @return {array|null} Parsed components, or null if not routable.
+	 *   Keys: type ('summary'|'outreach'), streamName, date (or null), domain
+	 */
+	static function parseReplyAddress($address)
+	{
+		if (!$address) {
+			return null;
+		}
+
+		$parts = explode('@', $address);
+		if (count($parts) !== 2) {
+			return null;
+		}
+
+		$local = $parts[0];
+		$domain = $parts[1];
+
+		// summary-{streamName}-{YYYY-MM-DD}
+		if (preg_match('/^summary-(.+)-(\d{4}-\d{2}-\d{2})$/', $local, $m)) {
+			return array(
+				'type'       => 'summary',
+				'streamName' => $m[1],
+				'date'       => $m[2],
+				'domain'     => $domain
+			);
+		}
+
+		// outreach-{contactStreamName}
+		if (preg_match('/^outreach-(.+)$/', $local, $m)) {
+			return array(
+				'type'       => 'outreach',
+				'streamName' => $m[1],
+				'date'       => null,
+				'domain'     => $domain
+			);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Check whether a line matches any pattern in a list.
+	 * @method _matchesAny
+	 * @static
+	 * @private
+	 * @param {string} $line The trimmed line to test
+	 * @param {array} $patterns Array of regex patterns
+	 * @return {boolean}
+	 */
+	static function _matchesAny($line, $patterns)
+	{
+		foreach ($patterns as $pattern) {
+			if (preg_match($pattern, $line)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Determine whether lines starting at $startIndex form an
+	 * Outlook-style header block (From / Sent / To / Subject).
+	 * @method _isOutlookHeader
+	 * @static
+	 * @private
+	 * @param {array} $lines All lines of the email body
+	 * @param {integer} $startIndex Index of the "From:" line
+	 * @return {boolean}
+	 */
+	static function _isOutlookHeader($lines, $startIndex)
+	{
+		$headerFields = array('sent', 'to', 'subject', 'date', 'cc');
+		$found = 0;
+		$lineCount = count($lines);
+
+		for ($i = $startIndex + 1; $i < min($startIndex + 6, $lineCount); $i++) {
+			$trimmed = trim($lines[$i]);
+			foreach ($headerFields as $field) {
+				if (preg_match('/^' . preg_quote($field, '/') . ':\s+/i', $trimmed)) {
+					$found++;
+					break;
+				}
+			}
+		}
+
+		return $found >= 2;
+	}
+
 	/* * * */
 	/**
 	 * Implements the __set_state method, so it can work with
