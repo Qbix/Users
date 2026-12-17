@@ -1028,6 +1028,7 @@ Q.exports(function (Users, priv) {
 						}),
 						$('<div />').text('Facebook')
 					).attr('tabindex', 1002)
+						.css({'display': 'inline-block', 'vertical-align': 'middle'})
 						.click(function () {
 							if (location.search.includes('handoff=yes')) {
 								var scheme = Q.getObject([Q.info.platform, Q.info.app, 'scheme'], Users.apps);
@@ -1055,6 +1056,7 @@ Q.exports(function (Users, priv) {
 						}),
 						$('<div />').text(Q.text.Users.platforms.Wallet)
 					).attr('tabindex', '1001')
+						.css({'display': 'inline-block', 'vertical-align': 'middle'})
 						.click(function () {
 							if (login_setupDialog.dialog) {
 								Q.Dialogs.pop();
@@ -1088,6 +1090,7 @@ Q.exports(function (Users, priv) {
 						}),
 						$('<div />').text(label)
 					).attr('tabindex', 1000)
+						.css({'display': 'inline-block', 'vertical-align': 'middle'})
 						.click(function () {
 							login_switchToNative(identifierType, options);
 							return false;
@@ -1102,6 +1105,7 @@ Q.exports(function (Users, priv) {
 						}),
 						$('<div />').text((Q.text.Users.platforms[platform] || platform).toCapitalized())
 					).attr('tabindex', 1000)
+					.css({'display': 'inline-block', 'vertical-align': 'middle'})
 					.click(function () {
 						if (location.search.includes('handoff=yes')) {
 							var scheme = Q.getObject([Q.info.platform, Q.info.app, 'scheme'], Users.apps);
