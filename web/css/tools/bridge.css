@@ -1,0 +1,256 @@
+/**
+ * Q.Bridge landing page tool styles
+ *
+ * Applied to the Users/tool/bridge view — the page where guests
+ * click to join a WhatsApp group, comment on an Instagram post, etc.
+ */
+
+.Users_bridge_tool {
+	text-align: center;
+	max-width: 400px;
+	margin: 0 auto;
+	padding: 24px 16px;
+}
+
+/* =========================================================================
+   Platform button
+   ========================================================================= */
+
+.Users_bridge_tool .Q_bridge_button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	width: 100%;
+	max-width: 320px;
+	padding: 14px 24px;
+	border: none;
+	border-radius: 12px;
+	font-size: 16px;
+	font-weight: 600;
+	font-family: inherit;
+	color: #fff;
+	cursor: pointer;
+	text-decoration: none;
+	transition: background 0.15s, transform 0.1s;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.Users_bridge_tool .Q_bridge_button:active {
+	transform: scale(0.97);
+}
+
+.Users_bridge_tool .Q_bridge_button .Q_bridge_icon {
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+}
+
+/* Platform colors */
+.Users_bridge_tool .Q_bridge_button[data-platform="whatsapp"] {
+	background: #25D366;
+}
+.Users_bridge_tool .Q_bridge_button[data-platform="whatsapp"]:hover {
+	background: #20BD5A;
+}
+
+.Users_bridge_tool .Q_bridge_button[data-platform="instagram"] {
+	background: linear-gradient(135deg, #833AB4, #FD1D1D, #F77737);
+}
+.Users_bridge_tool .Q_bridge_button[data-platform="instagram"]:hover {
+	background: linear-gradient(135deg, #7232A2, #E41A1A, #E06B30);
+}
+
+.Users_bridge_tool .Q_bridge_button[data-platform="telegram"] {
+	background: #0088cc;
+}
+.Users_bridge_tool .Q_bridge_button[data-platform="telegram"]:hover {
+	background: #007AB8;
+}
+
+.Users_bridge_tool .Q_bridge_button[data-platform="messenger"] {
+	background: linear-gradient(135deg, #0099FF, #A033FF);
+}
+.Users_bridge_tool .Q_bridge_button[data-platform="messenger"]:hover {
+	background: linear-gradient(135deg, #008AE6, #9029E6);
+}
+
+/* =========================================================================
+   Code display (Instagram comment auth)
+   ========================================================================= */
+
+.Users_bridge_tool .Q_bridge_code {
+	margin: 20px auto;
+	max-width: 280px;
+}
+
+.Users_bridge_tool .Q_bridge_code_label {
+	font-size: 13px;
+	color: #666;
+	margin-bottom: 8px;
+}
+
+.Users_bridge_tool .Q_bridge_code_value {
+	font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+	font-size: 32px;
+	font-weight: 700;
+	letter-spacing: 6px;
+	color: #1a1a1a;
+	background: #f5f5f5;
+	border: 2px dashed #ccc;
+	border-radius: 8px;
+	padding: 12px 16px;
+	user-select: all;
+	-webkit-user-select: all;
+	cursor: pointer;
+}
+
+.Users_bridge_tool .Q_bridge_code_value:hover {
+	border-color: #999;
+	background: #eee;
+}
+
+.Users_bridge_tool .Q_bridge_code_hint {
+	font-size: 11px;
+	color: #999;
+	margin-top: 6px;
+}
+
+/* =========================================================================
+   Status indicator
+   ========================================================================= */
+
+.Users_bridge_tool .Q_bridge_status {
+	margin-top: 20px;
+	font-size: 13px;
+	color: #666;
+	min-height: 20px;
+}
+
+.Users_bridge_tool .Q_bridge_status[data-state="connecting"] {
+	color: #F9A825;
+}
+
+.Users_bridge_tool .Q_bridge_status[data-state="connected"] {
+	color: #2E7D32;
+}
+
+.Users_bridge_tool .Q_bridge_status[data-state="error"] {
+	color: #C62828;
+}
+
+.Users_bridge_tool .Q_bridge_status[data-state="completed"] {
+	color: #2E7D32;
+	font-weight: 600;
+}
+
+/* Spinner animation for connecting state */
+.Users_bridge_tool .Q_bridge_status[data-state="connecting"]::before {
+	content: '';
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	border: 2px solid #F9A825;
+	border-top-color: transparent;
+	border-radius: 50%;
+	margin-right: 6px;
+	vertical-align: middle;
+	animation: Q_bridge_spin 0.8s linear infinite;
+}
+
+@keyframes Q_bridge_spin {
+	to { transform: rotate(360deg); }
+}
+
+/* Pulse animation for connected/waiting state */
+.Users_bridge_tool .Q_bridge_status[data-state="connected"]::before {
+	content: '';
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	background: #2E7D32;
+	border-radius: 50%;
+	margin-right: 6px;
+	vertical-align: middle;
+	animation: Q_bridge_pulse 2s ease-in-out infinite;
+}
+
+@keyframes Q_bridge_pulse {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.4; }
+}
+
+/* =========================================================================
+   Fallback code display (shown when timing is ambiguous)
+   ========================================================================= */
+
+.Users_bridge_tool .Q_bridge_fallback {
+	display: none;
+	margin-top: 20px;
+	padding: 16px;
+	background: #FFF8E1;
+	border: 1px solid #FFE082;
+	border-radius: 8px;
+	text-align: center;
+}
+
+.Users_bridge_tool .Q_bridge_fallback.Q_shown {
+	display: block;
+}
+
+.Users_bridge_tool .Q_bridge_fallback_text {
+	font-size: 13px;
+	color: #666;
+	margin-bottom: 8px;
+}
+
+.Users_bridge_tool .Q_bridge_fallback .Q_bridge_code_value {
+	font-size: 24px;
+	letter-spacing: 4px;
+}
+
+/* =========================================================================
+   Success state
+   ========================================================================= */
+
+.Users_bridge_tool .Q_bridge_success {
+	display: none;
+	margin-top: 20px;
+	padding: 20px;
+	text-align: center;
+}
+
+.Users_bridge_tool .Q_bridge_success.Q_shown {
+	display: block;
+}
+
+.Users_bridge_tool .Q_bridge_success_icon {
+	font-size: 48px;
+	margin-bottom: 8px;
+}
+
+.Users_bridge_tool .Q_bridge_success_text {
+	font-size: 16px;
+	font-weight: 500;
+	color: #2E7D32;
+}
+
+/* =========================================================================
+   Responsive
+   ========================================================================= */
+
+@media (max-width: 480px) {
+	.Users_bridge_tool {
+		padding: 16px 12px;
+	}
+
+	.Users_bridge_tool .Q_bridge_button {
+		font-size: 15px;
+		padding: 12px 20px;
+	}
+
+	.Users_bridge_tool .Q_bridge_code_value {
+		font-size: 26px;
+		letter-spacing: 4px;
+	}
+}

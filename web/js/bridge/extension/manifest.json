@@ -1,0 +1,67 @@
+{
+	"manifest_version": 3,
+	"name": "Q.Bridge",
+	"version": "0.3.0",
+	"description": "Cross-platform authentication bridge — observes messaging web clients to verify user identity via OCP-signed playbooks",
+
+	"permissions": [
+		"storage",
+		"notifications"
+	],
+
+	"background": {
+		"service_worker": "background.js"
+	},
+
+	"content_scripts": [
+		{
+			"matches": [
+				"https://web.whatsapp.com/*",
+				"https://www.instagram.com/*",
+				"https://web.telegram.org/*",
+				"https://www.messenger.com/*",
+				"https://www.facebook.com/messages/*",
+				"https://x.com/messages/*",
+				"https://twitter.com/messages/*",
+				"https://www.linkedin.com/messaging/*"
+			],
+			"js": ["content.js"],
+			"run_at": "document_idle"
+		}
+	],
+
+	"web_accessible_resources": [
+		{
+			"resources": [
+				"bridge-core.js",
+				"adapters/*.js",
+				"ocp.js"
+			],
+			"matches": [
+				"https://web.whatsapp.com/*",
+				"https://www.instagram.com/*",
+				"https://web.telegram.org/*",
+				"https://www.messenger.com/*",
+				"https://www.facebook.com/messages/*",
+				"https://x.com/messages/*",
+				"https://twitter.com/messages/*",
+				"https://www.linkedin.com/messaging/*"
+			]
+		}
+	],
+
+	"action": {
+		"default_popup": "popup.html",
+		"default_icon": {
+			"16": "icons/icon16.png",
+			"48": "icons/icon48.png",
+			"128": "icons/icon128.png"
+		}
+	},
+
+	"icons": {
+		"16": "icons/icon16.png",
+		"48": "icons/icon48.png",
+		"128": "icons/icon128.png"
+	}
+}

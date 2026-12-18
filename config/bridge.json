@@ -1,0 +1,103 @@
+{
+	"Q": {
+		"routes": {
+			"Users/bridge/report": {
+				"post": true
+			},
+			"Users/bridge/listen": {
+				"response": true
+			},
+			"Users/bridge/clicked": {
+				"post": true
+			},
+			"Users/bridge/playbook": {
+				"response": true,
+				"post": true
+			},
+			"Users/bridge/publicKey": {
+				"response": true
+			},
+			"Users/otp": {
+				"post": true
+			}
+		},
+		"tools": {
+			"Users/bridge": {
+				"controller": "Users/bridge",
+				"css": "{{Users}}/css/tools/bridge.css",
+				"js": "{{Users}}/js/tools/bridge.js"
+			}
+		}
+	},
+	"Users": {
+		"apps": {
+			"bridge": {
+				"_example": {
+					"publicKey": null,
+					"privateKey": "SET_IN_LOCAL_APP_JSON",
+					"keyAlgorithm": "Ed25519"
+				}
+			}
+		},
+		"apps-private": {
+			"bridge": ["privateKey"]
+		},
+		"bridge": {
+			"brandNumber": null,
+			"timingWindow": 10,
+			"codeLength": 6,
+			"tokenExpiry": 86400,
+			"intentDuration": 300,
+			"messageAuthTimeout": 60,
+			"rateLimit": {
+				"reports": 60,
+				"reportsPerMinute": 30
+			},
+			"platforms": {
+				"whatsapp": {
+					"enabled": true,
+					"methods": ["timing", "code", "message"]
+				},
+				"instagram": {
+					"enabled": true,
+					"methods": ["code"]
+				},
+				"telegram": {
+					"enabled": true,
+					"methods": ["timing", "code"]
+				},
+				"messenger": {
+					"enabled": true,
+					"methods": ["code"]
+				},
+				"twitter": {
+					"enabled": true,
+					"methods": ["code", "message"]
+				},
+				"linkedin": {
+					"enabled": true,
+					"methods": ["code", "message"]
+				}
+			}
+		},
+		"Intent": {
+			"actions": {
+				"Users/authenticate": {
+					"whatsapp": {
+						"join": {
+							"redirect": "https://chat.whatsapp.com/{{inviteCode}}"
+						},
+						"message": {
+							"redirect": "https://wa.me/{{brandNumber}}?text=auth:{{authToken}}"
+						}
+					}
+				}
+			}
+		},
+		"otp": {
+			"length": 6,
+			"expiry": 300,
+			"cooldown": 60
+		}
+	}
+}
