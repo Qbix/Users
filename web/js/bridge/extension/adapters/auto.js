@@ -1,5 +1,5 @@
 /**
- * Q.Bridge Auto-detect adapter
+ * Q.Users.Bridge Auto-detect adapter
  *
  * Self-adapting fallback for messaging sites without a dedicated adapter.
  * Uses heuristics from the DOM probe to find:
@@ -12,7 +12,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'auto',
 

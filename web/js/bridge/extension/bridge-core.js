@@ -1,7 +1,7 @@
 /**
- * Q.Bridge Core — adapter interface, report pipeline, event bus.
+ * Q.Users.Bridge Core — adapter interface, report pipeline, event bus.
  *
- * Every platform adapter implements the Q.Bridge.Adapter interface.
+ * Every platform adapter implements the Q.Users.Bridge.Adapter interface.
  * The core handles:
  *   - Adapter registration and lifecycle
  *   - Report pipeline (POST to server, relay to background for playbook)
@@ -9,15 +9,16 @@
  *   - Reply dispatch (typeAndSend via adapter)
  *   - Identity resolution chain
  *
- * @namespace Q.Bridge
+ * @namespace Q.Users.Bridge
  */
 'use strict';
 
 var Q = window.Q || {}; window.Q = Q;
+Q.Users = Q.Users || {};
 
-Q.Bridge = (function () {
+Q.Users.Bridge = (function () {
 
-	var TAG = '[Q.Bridge]';
+	var TAG = '[Q.Users.Bridge]';
 	var config = {
 		bridgeUrl: '',
 		bridgeToken: '',

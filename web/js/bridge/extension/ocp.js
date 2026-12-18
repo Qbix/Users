@@ -1,5 +1,5 @@
 /**
- * OCP (OpenClaiming Protocol) verification for Q.Bridge extension.
+ * OCP (OpenClaiming Protocol) verification for Q.Users.Bridge extension.
  *
  * Standalone — no Q.js dependency. Uses SubtleCrypto for signature
  * verification. Implements RFC 8785 / JCS canonicalization inline.
@@ -13,14 +13,15 @@
  * Canonicalization: strip sig[], sort keys recursively (UTF-16 order),
  * serialize with JSON.stringify rules. Byte-identical to Q.Data.canonicalize().
  *
- * @namespace Q.Bridge.OCP
+ * @namespace Q.Users.Bridge.OCP
  */
 'use strict';
 
 var Q = window.Q || {}; window.Q = Q;
-Q.Bridge = Q.Bridge || {};
+Q.Users = Q.Users || {};
+Q.Users.Bridge = Q.Users.Bridge || {};
 
-Q.Bridge.OCP = (function () {
+Q.Users.Bridge.OCP = (function () {
 
 	// ── RFC 8785 / JCS canonicalization ──────────────────────────────────
 

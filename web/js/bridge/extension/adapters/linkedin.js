@@ -1,5 +1,5 @@
 /**
- * Q.Bridge LinkedIn Messaging adapter
+ * Q.Users.Bridge LinkedIn Messaging adapter
  *
  * Platform: www.linkedin.com/messaging/
  * Compose: contenteditable div (role="textbox", aria-label="Write a message…")
@@ -18,7 +18,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'linkedin',
 

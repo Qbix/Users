@@ -1,5 +1,5 @@
 /**
- * Q.Bridge background service worker (Manifest V3)
+ * Q.Users.Bridge background service worker (Manifest V3)
  *
  * Responsibilities:
  * 1. Track active adapters across tabs
@@ -12,13 +12,14 @@
 
 // Initialize Q namespace for service worker context
 var Q = self.Q || {}; self.Q = Q;
-Q.Bridge = Q.Bridge || {};
+Q.Users = Q.Users || {};
+Q.Users.Bridge = Q.Users.Bridge || {};
 
 // Load OCP verification and playbook engine
 try {
 	importScripts('ocp.js', 'playbook.js');
 } catch (e) {
-	console.warn('[Q.Bridge] Could not load OCP/playbook:', e.message);
+	console.warn('[Q.Users.Bridge] Could not load OCP/playbook:', e.message);
 }
 
 var MAX_LOG = 200;
@@ -66,7 +67,7 @@ chrome.tabs.onUpdated.addListener(function (tabId, change) {
 // =========================================================================
 
 async function evaluatePlaybook(eventData, tabId) {
-	if (!Q.Bridge.Playbook) return;
+	if (!Q.Users.Bridge.Playbook) return;
 
 	var stored = {};
 	try {
@@ -78,7 +79,7 @@ async function evaluatePlaybook(eventData, tabId) {
 		brandNumber: stored.bridgeBrandNumber || ''
 	};
 
-	var actions = await Q.Bridge.Playbook.evaluate(eventData, config);
+	var actions = await Q.Users.Bridge.Playbook.evaluate(eventData, config);
 
 	for (var i = 0; i < actions.length; i++) {
 		await dispatchAction(actions[i], tabId);
@@ -104,14 +105,14 @@ async function dispatchAction(action, tabId) {
 			chrome.notifications.create({
 				type: 'basic',
 				iconUrl: 'icons/icon128.png',
-				title: action.title || 'Q.Bridge',
+				title: action.title || 'Q.Users.Bridge',
 				message: action.body || ''
 			});
 			logEntry({ type: 'playbook_action', action: 'notify', title: action.title });
 			break;
 
 		case 'log':
-			console.log('[Q.Bridge/Playbook]', action.message || '');
+			console.log('[Q.Users.Bridge/Playbook]', action.message || '');
 			break;
 	}
 }
@@ -142,8 +143,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
 			// Install playbook if the server included one
 			if (msg.serverResponse && msg.serverResponse.playbook
-				&& typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-				Q.Bridge.Playbook.install(msg.serverResponse.playbook);
+				&& typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+				Q.Users.Bridge.Playbook.install(msg.serverResponse.playbook);
 			}
 
 			evaluatePlaybook(merged, sender.tab ? sender.tab.id : null);
@@ -181,8 +182,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 		// ── Playbook management ──────────────────────────────────────
 
 		case 'qbridge_fetch_public_key':
-			if (typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-				Q.Bridge.Playbook.fetchPublicKey(msg.bridgeUrl).then(function (algo) {
+			if (typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+				Q.Users.Bridge.Playbook.fetchPublicKey(msg.bridgeUrl).then(function (algo) {
 					sendResponse({ ok: !!algo, algorithm: algo });
 				});
 				return true;
@@ -190,9 +191,9 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 			break;
 
 		case 'qbridge_fetch_playbook':
-			if (typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-				Q.Bridge.Playbook.fetch(msg.bridgeUrl, msg.bridgeToken).then(function (ok) {
-					var pb = Q.Bridge.Playbook.getPlaybook();
+			if (typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+				Q.Users.Bridge.Playbook.fetch(msg.bridgeUrl, msg.bridgeToken).then(function (ok) {
+					var pb = Q.Users.Bridge.Playbook.getPlaybook();
 					sendResponse({
 						ok: ok,
 						playbook: pb ? {
@@ -208,8 +209,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 			break;
 
 		case 'qbridge_get_playbook':
-			if (typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-				var pb = Q.Bridge.Playbook.getPlaybook();
+			if (typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+				var pb = Q.Users.Bridge.Playbook.getPlaybook();
 				sendResponse({
 					playbook: pb ? {
 						key: pb.key,
@@ -224,8 +225,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 			return true;
 
 		case 'qbridge_install_playbook':
-			if (typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-				Q.Bridge.Playbook.install(msg.playbook).then(function (ok) {
+			if (typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+				Q.Users.Bridge.Playbook.install(msg.playbook).then(function (ok) {
 					sendResponse({ ok: ok });
 				});
 				return true;
@@ -269,10 +270,10 @@ chrome.storage.local.get(['eventLog'], function (data) {
 	if (data.eventLog && Array.isArray(data.eventLog)) eventLog = data.eventLog;
 });
 
-if (typeof Q !== 'undefined' && Q.Bridge && Q.Bridge.Playbook) {
-	Q.Bridge.Playbook.load(function () {
-		console.log('[Q.Bridge] Playbook engine ready');
+if (typeof Q !== 'undefined' && Q.Users.Bridge && Q.Users.Bridge.Playbook) {
+	Q.Users.Bridge.Playbook.load(function () {
+		console.log('[Q.Users.Bridge] Playbook engine ready');
 	});
 }
 
-console.log('[Q.Bridge] Background service worker started');
+console.log('[Q.Users.Bridge] Background service worker started');

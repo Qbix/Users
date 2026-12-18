@@ -1,5 +1,5 @@
 /**
- * Q.Bridge WhatsApp Web adapter
+ * Q.Users.Bridge WhatsApp Web adapter
  *
  * Platform: web.whatsapp.com
  * Compose: contenteditable div
@@ -8,7 +8,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'whatsapp',
 

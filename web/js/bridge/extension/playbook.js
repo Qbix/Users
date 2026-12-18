@@ -1,7 +1,7 @@
 /**
- * Q.Bridge Playbook — OCP-signed SafeScript handlers for named triggers.
+ * Q.Users.Bridge Playbook — OCP-signed SafeScript handlers for named triggers.
  *
- * Uses Q.Bridge.OCP (ocp.js) for real OCP claim verification.
+ * Uses Q.Users.Bridge.OCP (ocp.js) for real OCP claim verification.
  *
  * OCP wire format for playbooks:
  *   {
@@ -28,11 +28,12 @@
 'use strict';
 
 var Q = window.Q || {}; window.Q = Q;
-Q.Bridge = Q.Bridge || {};
+Q.Users = Q.Users || {};
+Q.Users.Bridge = Q.Users.Bridge || {};
 
-Q.Bridge.Playbook = (function () {
+Q.Users.Bridge.Playbook = (function () {
 
-	var TAG = '[Q.Bridge/Playbook]';
+	var TAG = '[Q.Users.Bridge/Playbook]';
 	var playbook = null;  // The active playbook content
 	var claim = null;     // The full OCP claim
 	var trustedKey = null; // The brand's public key URI (fetched once)
@@ -42,12 +43,12 @@ Q.Bridge.Playbook = (function () {
 	// =====================================================================
 
 	async function fetchPublicKey(bridgeUrl) {
-		if (!Q.Bridge.OCP) {
+		if (!Q.Users.Bridge.OCP) {
 			console.warn(TAG, 'OCP module not loaded');
 			return null;
 		}
 
-		var data = await Q.Bridge.OCP.fetchPublicKey(bridgeUrl);
+		var data = await Q.Users.Bridge.OCP.fetchPublicKey(bridgeUrl);
 		if (!data || !data.publicKey) {
 			console.warn(TAG, 'No publicKey from server');
 			return null;
@@ -74,7 +75,7 @@ Q.Bridge.Playbook = (function () {
 	// =====================================================================
 
 	async function verifyClaim(claimObj) {
-		if (!Q.Bridge.OCP) {
+		if (!Q.Users.Bridge.OCP) {
 			console.warn(TAG, 'OCP module not loaded — cannot verify');
 			return false;
 		}
@@ -98,7 +99,7 @@ Q.Bridge.Playbook = (function () {
 		}
 
 		// Verify with OCP — checks expiry, signature, key match
-		var valid = await Q.Bridge.OCP.verifyPlaybook(claimObj, trustedKey);
+		var valid = await Q.Users.Bridge.OCP.verifyPlaybook(claimObj, trustedKey);
 		if (!valid) {
 			console.warn(TAG, 'OCP signature verification failed');
 		}

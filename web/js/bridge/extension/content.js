@@ -1,9 +1,9 @@
 /**
- * Q.Bridge content script — injected into all pages by the extension.
+ * Q.Users.Bridge content script — injected into all pages by the extension.
  *
  * Loads bridge-core.js, all adapters, and starts the bridge.
  * The adapter pattern means content.js doesn't need to know
- * which platform it's on — Q.Bridge.start() finds the right adapter.
+ * which platform it's on — Q.Users.Bridge.start() finds the right adapter.
  */
 (function () {
 'use strict';
@@ -17,8 +17,8 @@ chrome.storage.local.get(
 		}
 
 		// Script loading order matters:
-		// 1. bridge-core.js (defines Q.Bridge namespace)
-		// 2. adapters/*.js (register with Q.Bridge)
+		// 1. bridge-core.js (defines Q.Users.Bridge namespace)
+		// 2. adapters/*.js (register with Q.Users.Bridge)
 		// 3. auto.js (fallback, must be last)
 		// Then start
 		var scripts = [
@@ -37,14 +37,14 @@ chrome.storage.local.get(
 			function loadNext() {
 				if (loaded >= scriptUrls.length) {
 					// All loaded — start the bridge
-					if (typeof Q !== "undefined" && typeof Q.Bridge !== 'undefined') {
-						var ok = Q.Bridge.start({
+					if (typeof Q !== "undefined" && Q.Users && Q.Users.Bridge) {
+						var ok = Q.Users.Bridge.start({
 							bridgeUrl: bridgeUrl,
 							bridgeToken: bridgeToken
 						});
 						if (ok) {
-							var adapter = Q.Bridge.getAdapter();
-							console.log('[Q.Bridge] Started with', adapter.platform, 'adapter');
+							var adapter = Q.Users.Bridge.getAdapter();
+							console.log('[Q.Users.Bridge] Started with', adapter.platform, 'adapter');
 						}
 					}
 					return;
@@ -53,7 +53,7 @@ chrome.storage.local.get(
 				s.src = scriptUrls[loaded];
 				s.onload = function () { loaded++; loadNext(); };
 				s.onerror = function () {
-					console.warn('[Q.Bridge] Failed to load:', scriptUrls[loaded]);
+					console.warn('[Q.Users.Bridge] Failed to load:', scriptUrls[loaded]);
 					loaded++;
 					loadNext();
 				};

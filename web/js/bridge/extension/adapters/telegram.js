@@ -1,5 +1,5 @@
 /**
- * Q.Bridge Telegram Web adapter
+ * Q.Users.Bridge Telegram Web adapter
  *
  * Platform: web.telegram.org
  * Compose: contenteditable div (#editable-message-text, role="textbox", aria-label="Message")
@@ -21,7 +21,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'telegram',
 

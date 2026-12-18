@@ -1,5 +1,5 @@
 /**
- * Q.Bridge Facebook Messenger adapter
+ * Q.Users.Bridge Facebook Messenger adapter
  *
  * Platform: www.messenger.com, www.facebook.com/messages
  * Compose: contenteditable div (role="textbox", aria-label="Write to {Name}")
@@ -19,7 +19,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'messenger',
 

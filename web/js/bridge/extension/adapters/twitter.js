@@ -1,5 +1,5 @@
 /**
- * Q.Bridge X/Twitter DM adapter
+ * Q.Users.Bridge X/Twitter DM adapter
  *
  * Platform: x.com (DM pages)
  * Compose: textarea (not contenteditable!)
@@ -18,7 +18,7 @@
  */
 'use strict';
 
-Q.Bridge.register({
+Q.Users.Bridge.register({
 
 	platform: 'twitter',
 
