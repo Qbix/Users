@@ -59,7 +59,7 @@
             that.stop();
 
             if(mediaStream != null){
-                that.mediaStream = mediaStream;p
+                that.mediaStream = mediaStream;
             }
 
             Q.addScript('{{Users}}/js/models/webgazer.js', function () {
@@ -98,7 +98,7 @@
                             that.onMove.handle.call(null, data);
                             if (Math.sign(data.x) === -1 || Math.sign(data.y) === -1) {
 
-                                if(Q.that.state === WITHIN_VIEWPORT || Q.that.state === null) {
+                                if(that.state === WITHIN_VIEWPORT || that.state === null) {
                                     Q.handle(that.onLeave, data);
                                     that.state = OUTSIDE_VIEWPORT;
                                 }

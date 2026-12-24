@@ -85,6 +85,13 @@ Users_ExternalFrom.newRow = function (fields, retrieved) {
 
 	var platform = fields.platform.toLowerCase().toCapitalized();
 	var PlatformExternalFrom = Users_ExternalFrom[platform];
+	if (!PlatformExternalFrom) {
+		// the adapter of a plugin that nothing has required yet, such as Telegram's
+		try {
+			Q.require('Users/ExternalFrom/' + platform);
+		} catch (e) {}
+		PlatformExternalFrom = Users_ExternalFrom[platform];
+	}
 
 	if (!PlatformExternalFrom) {
 		throw new Q.Error(

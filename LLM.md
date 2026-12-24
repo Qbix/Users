@@ -309,6 +309,15 @@ if ($total->retrieve()) {
 }
 // NEVER update Users_Total directly — it's maintained by Users_Vote hooks
 
+// One vote per (forType, forId) and user. cast() makes a new vote or changes the one that is there;
+// the total's voteCount stays the same and its average moves by the difference.
+$vote = Users_Vote::cast($userId, 'MyPlugin/rating', $streamName, 4);
+$vote->get('existed');    // true if there was a vote before
+$vote->get('previous');   // the value it replaced, or null
+Users_Vote::cast($userId, 'MyPlugin/rating', $streamName, 4);   // the same value again changes nothing
+
+// The Users/vote POST handler calls cast(), so a client can change a rating by voting again.
+
 // Check if user already voted
 $vote = new Users_Vote();
 $vote->userId = $userId;

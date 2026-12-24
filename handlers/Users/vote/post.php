@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Votes for something
+ * Votes for something. If this user has already voted for it, the vote is changed to the new value.
  * @class Users vote
  * @method POST
  * @param {string} forType the type of thing to vote for
@@ -34,7 +34,6 @@ function Users_vote_post()
 	$vote->forType = $_REQUEST['forType'];
 	$vote->forId = $_REQUEST['forId'];
 	$vote->value = $_REQUEST['value'];
-	$retrieved = $vote->retrieve();
 	/**
 	 * @event Users/vote {before}
 	 * @return {string}
@@ -42,10 +41,12 @@ function Users_vote_post()
 	if (false === Q::event('Users/vote', @compact('user', 'vote'), 'before')) {
 		return;
 	}
-	if (!$retrieved) {
-		$vote->save();
-	}
+	// A second vote for the same thing replaces the first one, so a rating can be changed.
+	$vote = Users_Vote::cast($user->id, $vote->forType, $vote->forId, $vote->value);
+	$previous = $vote->get('previous', null);
+	$retrieved = $vote->get('existed', false);
 	$vote = $vote->exportArray();
 	$vote['retrieved'] = $retrieved;
+	$vote['previous'] = $previous;
 	Users::$cache['vote'] = $vote;
 }

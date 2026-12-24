@@ -98,6 +98,8 @@ The quota system rate-limits sensitive operations. Each quota is defined by an o
 
 The `vote` table stores individual votes: a user casts a vote with a `value` and `weight` for a subject identified by `(forType, forId)`. The `total` table maintains aggregated counts and weighted averages across all votes. This is a general-purpose mechanism used by other plugins for likes, ratings, flagging, and any numeric aggregation.
 
+A user has one vote per `(forType, forId)`. A second vote for the same thing replaces the first: the vote count stays the same, and the weighted average moves by the difference between the old and the new value. `Users_Vote::cast($userId, $forType, $forId, $value, $options)` does this, and the `Users/vote` POST handler uses it, so a rating can be changed from the page. Sending the same value again changes nothing. The `Users_Vote` hook that maintains `total` treats any existing row as an update, whichever fields changed, so changing only `value` works.
+
 ### Referrals
 
 The `referred` table tracks multi-level referral chains. When user A invites user B to a community and B accepts, a `referred` row is created recording the chain. Referrals carry `points` (awarded based on configurable rules per action — e.g. 1 point for invite acceptance, 3 for subscription) and a `qualifiedTime` (when the referral became meaningful). The `Users_Referred::handleReferral()` method walks the referral chain, awarding points at each level.

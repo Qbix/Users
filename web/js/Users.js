@@ -2301,6 +2301,7 @@
 	Users.cache = Users.cache || {};
 	
 	Q.ensure.loaders['Q.Users.Faces'] = '{{Users}}/js/Faces.js';
+	Q.ensure.loaders['Q.Users.Eyes'] = '{{Users}}/js/Eyes.js';
 	
 
 })(Q, Q.jQuery);

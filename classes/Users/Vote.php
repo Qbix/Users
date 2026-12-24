@@ -24,7 +24,9 @@ class Users_Vote extends Base_Users_Vote
 	}
 
 	/**
-	 * Calculates total votes
+	 * Calculates total votes. A vote that already exists in the table is an update of that vote:
+	 * the old value and weight come out of the total and the new ones go in, and the vote count stays.
+	 * This holds whichever fields changed, so that changing only the value of a vote works.
 	 * @method beforeSave
 	 * @param {array} $modifiedFields
 	 * @return {array}
@@ -40,15 +42,17 @@ class Users_Vote extends Base_Users_Vote
 			$total->value = 0;
 		}
 		$total->set('transaction', true);
-		
+
+		// When a row is saved after being retrieved, the modified fields hold only what changed,
+		// so the key comes from the row itself.
 		$vote = new Users_Vote();
-		$vote->userId = $modifiedFields['userId'];
-		$vote->forType = $modifiedFields['forType'];
-		$vote->forId = $modifiedFields['forId'];
+		$vote->userId = $this->userId;
+		$vote->forType = $this->forType;
+		$vote->forId = $this->forId;
 		$weightTotal = $total->weightTotal;
-		if (isset($modifiedFields['weight'])
-		and $vote->retrieve()) {
-			$weight = $modifiedFields['weight'];
+		if ($vote->retrieve('*', false, array('ignoreCache' => true))) {
+			$weight = isset($modifiedFields['weight']) ? $modifiedFields['weight'] : $vote->weight;
+			$value = isset($modifiedFields['value']) ? $modifiedFields['value'] : $vote->value;
 			if (!$total->voteCount) {
 				// something is wrong
 				$total->voteCount = 1;
@@ -63,7 +67,7 @@ class Users_Vote extends Base_Users_Vote
 			$total->value = 
 				($total->value * $weightTotal 
 					- $vote->value * $vote->weight 
-					+ $modifiedFields['value'] * $weight)
+					+ $value * $weight)
 				/ ($total->weightTotal);
 		} else {
 			if (!isset($modifiedFields['weight'])) {
@@ -78,7 +82,46 @@ class Users_Vote extends Base_Users_Vote
 		$this->set('total', $total);
 		return parent::beforeSave($modifiedFields);
 	}
-	
+
+	/**
+	 * Cast a vote, or change the one this user already cast for the same thing. A second vote
+	 * replaces the first one, and the totals follow: the vote count stays the same and the average
+	 * moves by the difference.
+	 * @method cast
+	 * @static
+	 * @param {string} $userId The voter
+	 * @param {string} $forType The type of thing voted for
+	 * @param {string} $forId Identifies the thing among others of its type
+	 * @param {integer|float} $value The vote, such as a rating
+	 * @param {array} [$options=array()]
+	 * @param {integer|float} [$options.weight] Weight of this vote in the total. Defaults to the weight of the
+	 *  vote being replaced, or 1.
+	 * @return {Users_Vote} The vote as stored. get('existed') tells whether there was one before,
+	 *  and get('previous') holds the value it replaced, if any.
+	 */
+	static function cast($userId, $forType, $forId, $value, $options = array())
+	{
+		$vote = new Users_Vote();
+		$vote->userId = $userId;
+		$vote->forType = $forType;
+		$vote->forId = $forId;
+		$existed = $vote->retrieve('*', false, array('ignoreCache' => true));
+		$previous = $existed ? $vote->value : null;
+		$weight = Q::ifset($options, 'weight', null);
+		$vote->set('existed', $existed);
+		if ($existed and $previous == $value and (!isset($weight) or $weight == $vote->weight)) {
+			$vote->set('previous', $previous);
+			return $vote; // nothing to change
+		}
+		$vote->value = $value;
+		if (isset($weight)) {
+			$vote->weight = $weight;
+		}
+		$vote->save();
+		$vote->set('previous', $previous);
+		return $vote;
+	}
+
 	/**
 	 * Updates total votes in Total table
 	 * @method afterSaveExecute
