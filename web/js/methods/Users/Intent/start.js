@@ -87,8 +87,10 @@ Q.exports(function (Users, priv) {
 				}
 
 				if (!Q.Socket.isConnected('/Q')) {
-					Q.Socket.connect('/Q', {
-						capability: socketCapability
+					Q.Socket.connect('/Q', null, null, {
+						auth: {
+							capability: socketCapability
+						}
 					});
 				}
 			}, {

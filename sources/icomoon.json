@@ -11993,7 +11993,7 @@
     "showQuickUse2": true,
     "showSVGs": true,
     "fontPref": {
-      "prefix": "icon-",
+      "prefix": "qp-users-",
       "metadata": {
         "fontFamily": "icomoon",
         "majorVersion": 1,
@@ -12007,7 +12007,7 @@
       "embed": true
     },
     "imagePref": {
-      "prefix": "icon-",
+      "prefix": "qp-users-",
       "png": true,
       "useClassSelector": true,
       "color": 0,

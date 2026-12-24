@@ -3,62 +3,46 @@ Q.exports(function (Users, priv) {
 	/**
 	 * Disconnect Facebook session for the specified appId.
 	 *
-	 * This clears Facebook cookies and, if currently logged in,
-	 * performs FB.logout().
+	 * Clears Facebook cookies and, when the FB SDK is available,
+	 * logs out of Facebook. Always invokes the callback so logout
+	 * can finish even if the SDK failed to load.
 	 *
 	 * @method disconnect
 	 * @static
 	 * @param {String} [appId]
-	 *   Optional Facebook appId alias defined in Users.apps.facebook.
-	 *
 	 * @param {Function} [callback]
-	 *   Receives (error).
-	 *
 	 * @return {Promise}
-	 *   Resolves when logout completes or no session exists.
 	 */
 	return Q.promisify(function _Facebook_disconnect(appId, callback) {
 
 		var platformAppId = Users.getPlatformAppId('facebook', appId);
 
-		if (!platformAppId) {
-			console.warn("Users.Facebook.disconnect: missing Users.apps.facebook." + appId + ".appId");
+		if (platformAppId) {
+			Q.cookie('fbs_' + platformAppId, null, { path: '/' });
+			Q.cookie('fbsr_' + platformAppId, null, { path: '/' });
 		}
 
-		// Clear Facebook cookies
-		Q.cookie('fbs_' + platformAppId, null, { path: '/' });
-		Q.cookie('fbsr_' + platformAppId, null, { path: '/' });
+		function done(err) {
+			delete Users.connected.facebook;
+			Q.handle(callback, null, [err || null]);
+		}
 
-		Users.init.facebook(function logoutCallback(err) {
+		if (!window.FB || typeof FB.logout !== 'function') {
+			return done();
+		}
 
-			if (err) {
-				return Q.handle(callback, null, [err]);
-			}
-
-			Users.Facebook.getLoginStatus(function (response) {
-
-				setTimeout(function () {
-					Users.logout.occurring = false;
-				}, 0);
-
+		try {
+			FB.getLoginStatus(function (response) {
 				if (!response || !response.authResponse) {
-					return Q.handle(callback, null, [null]);
+					return done();
 				}
-
-				if (!window.FB) {
-					return Q.handle(callback, null, [null]);
-				}
-
 				FB.logout(function () {
-					delete Users.connected.facebook;
-					Q.handle(callback, null, [null]);
+					done();
 				});
-
 			}, true);
-
-		}, {
-			appId: appId
-		});
+		} catch (e) {
+			done(e);
+		}
 
 	});
 

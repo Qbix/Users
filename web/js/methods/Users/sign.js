@@ -21,6 +21,7 @@ Q.exports(function (Users, priv) {
 	 */
 	return function Users_sign(payload, callback, options) {
 		var fields = Q.copy(payload);
+		options = Q.extend({}, options);
 		Users.signature(fields, function (err, signature, key) {
 			if (err) {
 				return callback && callback(err);
@@ -39,7 +40,7 @@ Q.exports(function (Users, priv) {
 				return callback("Users.sign: User.Session.publicKey missing");
 			}
 			function _proceed(publicKeyString) {
-				fields[Users.signatures.sigField] = {
+				fields[(Users.signatures || {}).sigField || 'Q_Users_sig'] = {
 					signature: signature,
 					publicKey: publicKeyString,
 					fieldNames: options.fieldNames || null

@@ -217,6 +217,45 @@ class Users_Vote extends Base_Users_Vote
 	}
 
 	/**
+	 * Resolves the $user argument accepted by vote() and unvote() to a userId.
+	 *
+	 * These methods documented $user as a Users_User and did `$user->id` on it.
+	 * Passing a plain id string — which is natural, and is what an app does when
+	 * the voter has no account row (anonymous quiz respondents, imported
+	 * ballots, batch jobs) — made PHP evaluate `$user->id` to null, so the row
+	 * saved with an empty userId. Nothing threw, and the vote was silently
+	 * orphaned from whoever cast it. Accept a string id as well, and refuse
+	 * anything we cannot turn into one instead of writing a blank.
+	 *
+	 * @method userIdFromArgument
+	 * @static
+	 * @protected
+	 * @param {Users_User|string|null} $user
+	 * @return {string|false} the userId, or false if nobody is logged in
+	 * @throws {Q_Exception_WrongType} if $user is neither a Users_User nor an id
+	 */
+	protected static function userIdFromArgument($user)
+	{
+		if (!isset($user) or $user === '') {
+			$user = Users::loggedInUser(false, false);
+			if (!$user) {
+				return false;
+			}
+			return $user->id;
+		}
+		if ($user instanceof Users_User) {
+			return $user->id;
+		}
+		if (is_string($user) or is_numeric($user)) {
+			return (string)$user;
+		}
+		throw new Q_Exception_WrongType(array(
+			'field' => 'user',
+			'type' => 'a Users_User or a userId string'
+		));
+	}
+
+	/**
 	 * Saves votes by a user
 	 * @static
 	 * @method vote
@@ -224,7 +263,8 @@ class Users_Vote extends Base_Users_Vote
 	 * @param {Array} ids An array of numbers or strings
 	 * @param {Array} [values] An array of numeric values aligned with ids
 	 * @param {Array} [weights] Optional array of weights aligned with ids (default = 1)
-	 * @param {Users_User} [user] Optional user object (defaults to logged-in user)
+	 * @param {Users_User|string} [user] Optional user object or userId
+	 *   (defaults to the logged-in user)
 	 * @return {Array|false} Returns the array of Users_Vote objects saved,
 	 *   or false if user was not logged in
 	 */
@@ -236,11 +276,9 @@ class Users_Vote extends Base_Users_Vote
 		$user = null
 	)
 	{
-		if (!$user) {
-			$user = Users::loggedInUser(false, false);
-			if (!$user) {
-				return false;
-			}
+		$userId = self::userIdFromArgument($user);
+		if ($userId === false) {
+			return false;
 		}
 
 		$votes = array();
@@ -251,7 +289,7 @@ class Users_Vote extends Base_Users_Vote
 			}
 
 			$vote = new Users_Vote();
-			$vote->userId = $user->id;
+			$vote->userId = $userId;
 			$vote->forType = $type;
 			$vote->forId = (string)$id;
 
@@ -271,7 +309,8 @@ class Users_Vote extends Base_Users_Vote
 	 * @method unvote
 	 * @param {String} type The forType column value
 	 * @param {Array} ids An array of numbers or strings
-	 * @param {Users_User} [user] Optional user object (defaults to logged-in user)
+	 * @param {Users_User|string} [user] Optional user object or userId
+	 *   (defaults to the logged-in user)
 	 * @return {Array|false} Returns the array of Users_Vote objects removed,
 	 *   or false if user was not logged in
 	 */
@@ -281,11 +320,9 @@ class Users_Vote extends Base_Users_Vote
 		$user = null
 	)
 	{
-		if (!$user) {
-			$user = Users::loggedInUser(false, false);
-			if (!$user) {
-				return false;
-			}
+		$userId = self::userIdFromArgument($user);
+		if ($userId === false) {
+			return false;
 		}
 
 		$votes = array();
@@ -296,7 +333,7 @@ class Users_Vote extends Base_Users_Vote
 			}
 
 			$vote = new Users_Vote();
-			$vote->userId = $user->id;
+			$vote->userId = $userId;
 			$vote->forType = $type;
 			$vote->forId = (string)$id;
 

@@ -73,13 +73,42 @@ Q.exports(function (Users, priv) {
 			var appId = o.appId || Q.info.app;
 			var p = new Q.Pipe();
 			var loggedOutOf = {};
-			if (appId && o.using.indexOf('facebook') >= 0) {
-				loggedOutOf.facebook = true;
-				Users.disconnect.facebook(appId, p.fill('facebook'));
+			/**
+			 * Run a platform disconnect and always fill the pipe,
+			 * even if the method 404s / rejects / never calls back.
+			 */
+			function _disconnect(platform, run) {
+				loggedOutOf[platform] = true;
+				var fill = p.fill(platform);
+				var done = false;
+				function once() {
+					if (done) {
+						return;
+					}
+					done = true;
+					fill();
+				}
+				try {
+					var result = run(once);
+					if (result && typeof result.then === 'function') {
+						result.catch(once);
+					}
+				} catch (e) {
+					once();
+				}
+				setTimeout(once, 3000);
 			}
-			if (o.using.indexOf('web3') >= 0) {
-				loggedOutOf.web3 = true;
-				Users.disconnect.web3(p.fill('web3'));
+			if (appId && o.using.indexOf('facebook') >= 0
+			&& Users.disconnect.facebook) {
+				_disconnect('facebook', function (cb) {
+					return Users.disconnect.facebook(appId, cb);
+				});
+			}
+			if (o.using.indexOf('web3') >= 0
+			&& Users.disconnect.web3) {
+				_disconnect('web3', function (cb) {
+					return Users.disconnect.web3(cb);
+				});
 			}
 			if (o.using.indexOf('native') >= 0) {
 				if (Q.isEmpty(loggedOutOf)) {
@@ -103,7 +132,7 @@ Q.exports(function (Users, priv) {
 			p.add(Object.keys(loggedOutOf), 1, function _disconnected() {
 				Users.logout.occurring = false;
 				Users.onLogout.handle.call(Users, loggedOutOf, o);
-				Q.handle(options.onSuccess, Users, [loggedOutOf, o]);
+				Q.handle(o.onSuccess, Users, [loggedOutOf, o]);
 			}).run();
 		}
 

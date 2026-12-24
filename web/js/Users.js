@@ -529,7 +529,7 @@
 				return;
 			}
 			var nonce = Date.now();
-			fields[Users.signatures.nonceField] = nonce;
+			fields[(Users.signatures || {}).nonceField || 'Q_Users_nonce'] = nonce;
 			found = true;
 			var fieldNames = Q.isArrayLike(v) ? v : Object.keys(fields);
 			Users.sign(fields, function (err, fields) {
@@ -621,8 +621,10 @@
 					nextUrl = options.onboardingUrl;
 				}
 				var url = nextUrl || urls[Q.info.app + '/home'] || Q.url('');
-				Q.handle(url);
 				Q.handle(options.onComplete, Q.Users, [user, options, priv]);
+				if (!options.ignoreRedirect) {
+					Q.handle(url);
+				}				
 			}, 'Users'),
 			onResult: new Q.Event(function Users_login_onResult(user, options, priv) {
 				Q.Dialogs.close(Q.Users.login.dialog);
@@ -1262,9 +1264,9 @@
 			options: {
 				url: Q.action('Users/logout'),
 				using: '*',
-				onSuccess: new Q.Event(function (options) {
+				onSuccess: new Q.Event(function (loggedOutOf, options) {
 					var urls = Q.urls || {};
-					Q.handle(options.welcomeUrl
+					Q.handle(Q.getObject("welcomeUrl", options)
 						|| urls[Q.info.app + '/welcome']
 						|| Q.url(''));
 				}, 'Users')

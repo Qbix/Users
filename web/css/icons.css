@@ -6,9 +6,8 @@
   font-display: block;
 }
 
-[class^="icon-"], [class*=" icon-"] {
-  /* use !important to prevent issues with browser extensions that change fonts */
-  font-family: 'qplatform-users' !important;
+[class^="qp-users-"],
+[class*=" qp-users-"] {
   speak: never;
   font-style: normal;
   font-weight: normal;
@@ -20,55 +19,60 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+[class^="qp-users-"]:before,
+[class*=" qp-users-"]:before {
+  /* use !important to prevent issues with browser extensions that change fonts */
+  font-family: 'qplatform-users' !important;
+}
 
-.icon-external:before {
+.qp-users-external:before {
   content: "\ea7e";
 }
-.icon-key-filled:before {
+.qp-users-key-filled:before {
   content: "\e909";
 }
-.icon-contact:before {
+.qp-users-contact:before {
   content: "\e90a";
 }
-.icon-contact-filled:before {
+.qp-users-contact-filled:before {
   content: "\e90b";
 }
-.icon-phone:before {
+.qp-users-phone:before {
   content: "\e90c";
 }
-.icon-phone-filled:before {
+.qp-users-phone-filled:before {
   content: "\e90d";
 }
-.icon-email:before {
+.qp-users-email:before {
   content: "\e90e";
 }
-.icon-email-filled:before {
+.qp-users-email-filled:before {
   content: "\e90f";
 }
-.icon-community:before {
+.qp-users-community:before {
   content: "\e900";
 }
-.icon-community-filled:before {
+.qp-users-community-filled:before {
   content: "\e901";
 }
-.icon-user:before {
+.qp-users-user:before {
   content: "\e902";
 }
-.icon-user-filled:before {
+.qp-users-user-filled:before {
   content: "\e903";
 }
-.icon-profile:before {
+.qp-users-profile:before {
   content: "\e904";
 }
-.icon-profile-filled:before {
+.qp-users-profile-filled:before {
   content: "\e905";
 }
-.icon-female:before {
+.qp-users-female:before {
   content: "\e906";
 }
-.icon-male:before {
+.qp-users-male:before {
   content: "\e907";
 }
-.icon-key:before {
+.qp-users-key:before {
   content: "\e908";
 }
