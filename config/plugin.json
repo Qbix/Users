@@ -206,7 +206,6 @@
 			}
 		},
 		"apps-private": {
-			"facebook": ["secret"],
 			"ios": ["token", "device", "logging", "secret", "ssl"],
 			"android": ["key", "secret"],
 			"amazon": ["key", "secret"],
@@ -214,20 +213,12 @@
 			"discourse": ["secret"]
 		},
 		"import": {
-			"facebook": [
-				"email", "first_name", "last_name",
-				"gender", "age_range", "verified",
-				"link", "picture", "cover"
-			]
 		},
 		"futureUser": {
-			"facebook": {
-				"icon": false
-			}
 		},
 		"login": {
 			"identifierType": "email,mobile",
-			"using": "native,web3,facebook,telegram",
+			"using": "native,web3",
 			"dontDiscourageMultipleAccounts": false,
 			"userQueryUri": "Users/user",
 			"iconType": "wavatar",

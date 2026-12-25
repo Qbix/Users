@@ -177,38 +177,10 @@ Q.exports(function (Users, priv) {
 				priv.scope = o.scope;
 				priv.activation = o.activation;
 				login_setupPlatformsDialog(usingPlatforms, o.using.slice(), o);
-			} else if (o.using[0] === 'facebook') { // only facebook used. Open facebook login right away
-				var appId = (o.appIds && o.appIds.facebook) || Q.info.app;
-				Users.init.facebook(function () {
-					Users.Facebook.login(function (response) {
-						if (!response.authResponse) {
-							_onCancel();
-							return;
-						}
-						if (Q.isEmpty(o.scope)) {
-							_authenticate('facebook');
-							return;
-						}
-						// some permissions were requested
-						Users.scope('facebook', function (scope, checked) {
-							if (!scope) {
-								_onCancel(null);
-								return;
-							}
-							for (var i = 0; i < checked.length; ++i) {
-								if (!checked[i]) {
-									_onCancel(o, scope); // at least some permission was not granted
-									return;
-								}
-							}
-							_authenticate('facebook');
-						}, {
-							check: o.scope
-						});
-					});
-				}, {
-					appId: appId
-				});
+			} else if (o.using[0] !== 'native' && o.using[0] !== 'web3'
+			&& Users.login.handlers[o.using[0]]) {
+				// Platform plugin registered a login handler (e.g. facebook)
+				Users.login.handlers[o.using[0]](o, _authenticate, _onCancel);
 			} else if (o.using[0] === 'web3') { // only web3 used. Open web3 login right away
 				Users.Web3.login({
 					onSigned: function (result) {
@@ -674,28 +646,30 @@ Q.exports(function (Users, priv) {
 				var $form = $('#Users_login_step1_form');
 				if ($form.data('used') === 'facebook') {
 					var platforms = $form.data('platforms');
-					var appId = platforms.facebook || Q.info.app;
-					var platformAppId = Users.getPlatformAppId('facebook', appId);
-					if (!platformAppId) {
-						console.warn("Users.defaultSetupRegisterForm: missing Users.apps.facebook." + appId + ".appId");
-					}
-					Users.init.facebook(function () {
-						var k;
-						if ((authResponse = Users.Facebook.getAuthResponse())) {
-							authResponse.appId = appId;
-							authResponse.fbAppId = platformAppId;
-							for (k in authResponse) {
-								$register_form.append(
-									$('<input type="hidden" />')
-										.attr('name', 'Q.Users.authPayload.facebook[' + k + ']')
-										.attr('value', authResponse[k])
-								);
-							}
+					if (Users.init.facebook) {
+						var appId = platforms.facebook || Q.info.app;
+						var platformAppId = Users.getPlatformAppId('facebook', appId);
+						if (!platformAppId) {
+							console.warn("Users.defaultSetupRegisterForm: missing Users.apps.facebook." + appId + ".appId");
 						}
-					}, {
-						appId: appId
-					});
-					$register_form.append($('<input type="hidden" name="app[platform]" value="facebook" />'));
+						Users.init.facebook(function () {
+							var k;
+							if ((authResponse = Users.Facebook.getAuthResponse())) {
+								authResponse.appId = appId;
+								authResponse.fbAppId = platformAppId;
+								for (k in authResponse) {
+									$register_form.append(
+										$('<input type="hidden" />')
+											.attr('name', 'Q.Users.authPayload.facebook[' + k + ']')
+											.attr('value', authResponse[k])
+									);
+								}
+							}
+						}, {
+							appId: appId
+						});
+						$register_form.append($('<input type="hidden" name="app[platform]" value="facebook" />'));
+					}
 				}
 				return $register_form[0];
 			}
@@ -1016,38 +990,6 @@ Q.exports(function (Users, priv) {
 			var $button = null;
 			var text, label, identifierType;
 			switch (platform) {
-				case 'facebook':
-					if (!platformAppId) {
-						console.warn("Users.login: missing Users.apps.facebook." + appId + ".appId");
-						break;
-					}
-					$button = $('<a href="#login_facebook" id="Users_login_with_facebook" />').append(
-						$('<img />').attr({
-							alt: Q.text.Users.login.facebook.alt,
-							src: Q.text.Users.login.facebook.src || Q.url('{{Users}}/img/platforms/facebook.png')
-						}),
-						$('<div />').text('Facebook')
-					).attr('tabindex', 1002)
-						.css({'display': 'inline-block', 'vertical-align': 'middle'})
-						.click(function () {
-							if (location.search.includes('handoff=yes')) {
-								var scheme = Q.getObject([Q.info.platform, Q.info.app, 'scheme'], Users.apps);
-								location.href = scheme + '#facebookLogin=1';
-							} else {
-								Users.init.facebook(function () {
-									Users.Facebook.usingPlatforms = usingPlatforms;
-									Users.Facebook.scope = options.scope;
-									Users.Facebook.login();
-								}, {
-									appId: appId
-								});
-							}
-							return false;
-						});
-					// Load the facebook script now, so clicking on the facebook button
-					// can trigger a popup directly, otherwise popup blockers may complain:
-					Q.addScript('https://connect.facebook.net/en_US/sdk.js');
-					break;
 				case 'web3':
 					$button = $('<a href="#login_web3" id="Users_login_with_web3" />').append(
 						$('<img />').attr({

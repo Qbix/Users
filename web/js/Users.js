@@ -77,11 +77,6 @@
 			usingOther: "or you can ",
 			orConnectPlatforms: "or connect using:",
 			connectPlatforms: "How do you want to connect?",
-			facebook: {
-				src: null,
-				noEmail: "Your facebook account is missing a confirmed email address. Simply log in the native way.",
-				alt: "log in with facebook"
-			},
 			web3Src: null,
 			prompt: "Choose a username:",
 			newUser: "or create a new account below",
@@ -172,75 +167,11 @@
 	Users.init = {};
 
 	/**
-	 * Initialize facebook by adding FB script and running FB.init().
-	 * Ensures that this is done only once
-	 * @method init.facebook
-	 * @param {Function} callback , This function called after Facebook init completed
-	 * @param {Object} options for overriding the options passed to FB.init , and also
-	 *   @param {String} [options.appId=Q.info.app] Only needed if you have multiple apps on platform
-	 */
-	Users.init.facebook = function (callback, options) {
-
-		var appId = (options && options.appId) || Q.info.app;
-		var platformAppId = Q.getObject(['facebook', appId, 'appId'], Users.apps) || appId;
-		if (!platformAppId) {
-			throw new Q.Error("Users.init.facebook: missing facebook app info for '" + appId + "'");
-		}
-
-		/*	Q.onReady.add(function () {
-				Q.extend(window.FB, window.facebookConnectPlugin);
-			});*/
-
-		// should be only called once per app
-		if (Users.init.facebook.completed[Q.info.app]) {
-			callback && callback();
-			return;
-		}
-
-		function _init() {
-			if (!Users.init.facebook.completed[appId] && platformAppId) {
-				if (window.FB) {
-					FB.init(Q.extend({
-						version: 'v8.0',
-						status: true,
-						cookie: true,
-						oauth: true,
-						xfbml: true
-					}, Users.init.facebook.options, options, {
-						appId: platformAppId
-					}));
-					Users.init.facebook.onInit.handle(Users, window.FB, [appId]);	
-				}
-			}
-			Users.init.facebook.completed[appId] = true;
-			Q.handle(callback);
-		}
-
-		if (!$('#fb-root').length) {
-			$('body').prepend($('<div id="fb-root"></div>'));
-		}
-		Q.addScript(
-			'https://connect.facebook.net/en_US/sdk.js',
-			_init,
-			{
-				onError: function () {
-					Q.handle(callback, null, [true]);
-					console.log("Couldn't load script:", this, arguments);
-				}
-			}
-		);
-	};
-	Users.init.facebook.completed = {};
-	Users.init.facebook.options = {
-		frictionlessRequests: true
-	};
-
-	/**
 	 * Initialize Web3
 	 * Ensures that this is done only once
 	 * @method init.web3
-	 * @param {Function} callback , This function called after Facebook init completed
-	 * @param {Object} options for overriding the options passed to FB.init , and also
+	 * @param {Function} callback Called after Web3 init completed
+	 * @param {Object} options
 	 *   @param {String} [options.appId=Q.info.app] Only needed if you have multiple apps on platform
 	 */
 	Users.init.web3 = function (callback, options) {
@@ -342,34 +273,6 @@
 		return !!((!unlessImported && icon.indexOf('imported') >= 0)
 		|| icon.match(/\/icon\/[0-9]+/)
 		|| icon.indexOf('invited') >= 0);
-	};
-
-	/**
-	 * You can wrap all uses of FB object with this
-	 * @method init.facebook.ready
-	 * @param {String} [appId=Q.info.app] only specify this if you have multiple facebook apps
-	 * @param {Function} callback this function called after Facebook application access token or user status response
-	 */
-	Users.init.facebook.ready = function (appId, callback) {
-		if (typeof appId === 'function') {
-			callback = appId;
-			appId = Q.info.app;
-		}
-		if (Users.init.facebook.completed[appId]) {
-			_proceed();
-		} else {
-			Users.init.facebook.onInit.set(_proceed, "Users.init.facebook.ready");
-		}
-
-		function _proceed() {
-			if (Users.Facebook.getAccessToken()) {
-				callback();
-			} else {
-				Users.Facebook.getLoginStatus(function (response) {
-					callback();
-				});
-			}
-		}
 	};
 
     Users.authenticate = new Q.Method();
@@ -646,6 +549,13 @@
 			activation: 'activation'
 		}
 	});
+	/**
+	 * Platform plugins register their login handler here.
+	 * Key is the platform name (e.g. "facebook"), value is a function(options, authenticate, onCancel).
+	 * @property {Object} login.handlers
+	 */
+	Users.login.handlers = {};
+
 	Users.onComplete = new Q.Event();
 
 	/**
@@ -798,18 +708,17 @@
 			if (!Users.requireLogin || !Users.requireLogin[href]) {
 				return;
 			}
-			if (Users.requireLogin[href] === 'facebook') {
-				if (!Users.connected.facebook) {
-					// note: the following may automatically log you in
-					// if you authorized this app with facebook
-					// and you are already logged in with facebook.
-					Users.login({
-						'using': 'facebook',
-						onSuccess: href
-					});
-					e.preventDefault();
-				}
-			} else if (Users.requireLogin[href] === true) {
+			var platform = Users.requireLogin[href];
+			if (platform === true) {
+				platform = null;
+			}
+			if (platform && !Users.connected[platform]) {
+				Users.login({
+					'using': platform,
+					onSuccess: href
+				});
+				e.preventDefault();
+			} else if (!platform) {
 				Users.login({
 					onSuccess: href
 				});
@@ -930,8 +839,6 @@
 			h.push([targets, options]);
 		}
 	};
-
-	Users.facebookDialog = new Q.Method();
 
 	Users.getContacts = new Q.Method();
 
@@ -1581,7 +1488,6 @@
 		}
 	}
 
-	Users.init.facebook.onInit = new Q.Event();
 	var ddc = document.documentElement;
 	Users.onLogin = new Q.Event(function () {
 		for (var role in Users.roles) {
@@ -1766,133 +1672,6 @@
 		return [Users, priv];
 	});
 
-	Users.Facebook = Q.Method.define({
-
-		usingPlatforms: null,
-		me: {},
-		type: 'web',
-		accessToken: null,
-		appId: null,
-		scheme: null,
-		scope: 'email',
-
-		// Async methods (loaded dynamically)
-		getLoginStatus: new Q.Method(),
-		disconnect: new Q.Method(),
-		doLogin: new Q.Method(),
-		login: new Q.Method(),
-
-		/**
-		 * Initialize Facebook environment and detect login mode.
-		 * Determines whether we use web, native, or oauth flow.
-		 */
-		construct: function () {
-
-			Users.Facebook.appId = Q.getObject(
-				['facebook', Q.info.app, 'appId'],
-				Users.apps
-			);
-
-			if (!Q.info.isCordova) {
-				return;
-			}
-
-			Users.Facebook.scheme = Q.getObject(
-				[Q.info.platform, Q.info.app, 'scheme'],
-				Users.apps
-			);
-
-			if (Users.Facebook.scheme) {
-				Users.Facebook.scheme =
-					Users.Facebook.scheme.replace('://', '');
-			}
-
-			Users.Facebook.type = 'oauth';
-
-			if (Q.info.platform === 'ios') {
-
-				window.appAvailability &&
-				appAvailability.check('fb://', function () {
-					Users.Facebook.type = 'native';
-				});
-
-			} else {
-
-				window.appAvailability &&
-				appAvailability.check(
-					'com.facebook.katana',
-					function () {
-						Users.Facebook.type = 'native';
-					},
-					function () {
-						appAvailability.check(
-							'com.facebook.lite',
-							function () {
-								Users.Facebook.type = 'native';
-							}
-						);
-					}
-				);
-			}
-		},
-
-		/**
-		 * Return current Facebook auth response.
-		 * @method getAuthResponse
-		 * @return {Object|null}
-		 */
-		getAuthResponse: function () {
-
-			switch (Users.Facebook.type) {
-
-				case 'web':
-					return window.FB
-						? FB.getAuthResponse()
-						: null;
-
-				case 'native':
-				case 'oauth':
-					return {
-						status: 'connected',
-						authResponse: {
-							accessToken:
-								Users.Facebook.accessToken || '',
-							expiresIn: 4400,
-							signedRequest: '',
-							userID:
-								Users.Facebook.me.id || ''
-						}
-					};
-			}
-		},
-
-		/**
-		 * Get access token synchronously.
-		 * @method getAccessToken
-		 * @return {String}
-		 */
-		getAccessToken: function () {
-
-			switch (Users.Facebook.type) {
-
-				case 'web':
-					return window.FB
-						? FB.getAccessToken()
-						: '';
-
-				case 'native':
-					return facebookConnectPlugin.getAccessToken();
-
-				case 'oauth':
-					return Users.Facebook.accessToken || '';
-			}
-		}
-
-	}, "{{Users}}/js/methods/Users/Facebook",
-	function () {
-		return [Users, priv];
-	});
-	
 	var Web3 = Users.Web3 = Q.Method.define({
 		zeroAddress: '0x0000000000000000000000000000000000000000',
 		chains: {},
@@ -2243,13 +2022,11 @@
 	 * Disconnect external platforms
 	 */
 	Users.disconnect = {};
-	Users.disconnect.facebook = Users.Facebook.disconnect;
 	Users.disconnect.web3 = Web3.disconnect;
 
 	Q.onReady.add(function () {
 		var urls = Q.urls || {};
 		Users.urls.onComplete = urls['Communities/home'];
-		Users.Facebook.construct();
 		priv.subscribeToEvents(Users.Web3.provider);
 	}, 'Users');
 
