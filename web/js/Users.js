@@ -942,6 +942,301 @@
 	});
 
 	/**
+	 * WebAuthn / passkey ceremonies. All verification happens server-side; this
+	 * drives navigator.credentials and ferries base64url-encoded bytes to and
+	 * from the Users/webauthn handler.
+	 * @class Users.WebAuthn
+	 */
+	Users.WebAuthn = {
+		/**
+		 * Whether this browser supports WebAuthn.
+		 * @method supported
+		 * @return {Boolean}
+		 */
+		supported: function () {
+			return !!(window.PublicKeyCredential && navigator.credentials
+				&& navigator.credentials.create && navigator.credentials.get);
+		},
+		_fromB64url: function (s) {
+			s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+			while (s.length % 4) { s += '='; }
+			var bin = atob(s), buf = new Uint8Array(bin.length);
+			for (var i = 0; i < bin.length; ++i) { buf[i] = bin.charCodeAt(i); }
+			return buf.buffer;
+		},
+		_toB64url: function (buf) {
+			var bytes = new Uint8Array(buf), bin = '';
+			for (var i = 0; i < bytes.length; ++i) { bin += String.fromCharCode(bytes[i]); }
+			return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		},
+		_options: function (fields, callback) {
+			Q.req('Users/webauthn', ['options'], function (err, res) {
+				var fem = Q.firstErrorMessage(err, res);
+				if (fem) { return callback(fem); }
+				callback(null, res.slots.options);
+			}, { method: 'get', fields: fields });
+		},
+		/**
+		 * Create and register a new passkey for the logged-in user.
+		 * @method register
+		 * @param {Object} [options] { purpose, nickname }
+		 * @param {Function} callback receives (err, slots)
+		 */
+		register: function (options, callback) {
+			if (typeof options === 'function') { callback = options; options = {}; }
+			options = options || {};
+			var WA = this;
+			if (!WA.supported()) { return callback('WebAuthn is not supported in this browser'); }
+			WA._options({ register: 1, purpose: options.purpose || 'login' }, function (err, opts) {
+				if (err) { return callback(err); }
+				var pub = Q.copy(opts);
+				pub.challenge = WA._fromB64url(opts.challenge);
+				pub.user = Q.extend({}, opts.user);
+				pub.user.id = WA._fromB64url(opts.user.id);
+				pub.excludeCredentials = (opts.excludeCredentials || []).map(function (c) {
+					return { type: c.type, id: WA._fromB64url(c.id) };
+				});
+				navigator.credentials.create({ publicKey: pub }).then(function (cred) {
+					var r = cred.response;
+					var payload = {
+						id: cred.id,
+						rawId: WA._toB64url(cred.rawId),
+						type: cred.type,
+						response: {
+							clientDataJSON: WA._toB64url(r.clientDataJSON),
+							attestationObject: WA._toB64url(r.attestationObject),
+							transports: r.getTransports ? r.getTransports() : []
+						}
+					};
+					Q.req('Users/webauthn', ['registered', 'credentialId'], function (err2, res2) {
+						var fem = Q.firstErrorMessage(err2, res2);
+						if (fem) { return callback(fem); }
+						callback(null, res2.slots);
+					}, {
+						method: 'post',
+						fields: { register: 1, response: payload, nickname: options.nickname || '' }
+					});
+				}).catch(function (e) { callback((e && e.message) || 'passkey creation was cancelled'); });
+			});
+		},
+		/**
+		 * Authenticate with a passkey. With the default "login" purpose the user
+		 * is logged in; with "step_up" (and a token) it completes a pending
+		 * sensitive-action intent.
+		 * @method authenticate
+		 * @param {Object} [options] { purpose, token }
+		 * @param {Function} callback receives (err, slots)
+		 */
+		authenticate: function (options, callback) {
+			if (typeof options === 'function') { callback = options; options = {}; }
+			options = options || {};
+			var WA = this, purpose = options.purpose || 'login';
+			if (!WA.supported()) { return callback('WebAuthn is not supported in this browser'); }
+			WA._options({ purpose: purpose }, function (err, opts) {
+				if (err) { return callback(err); }
+				var pub = Q.copy(opts);
+				pub.challenge = WA._fromB64url(opts.challenge);
+				pub.allowCredentials = (opts.allowCredentials || []).map(function (c) {
+					return { type: c.type, id: WA._fromB64url(c.id) };
+				});
+				navigator.credentials.get({ publicKey: pub }).then(function (cred) {
+					var r = cred.response;
+					var ext = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
+					var payload = {
+						id: cred.id,
+						rawId: WA._toB64url(cred.rawId),
+						type: cred.type,
+						response: {
+							clientDataJSON: WA._toB64url(r.clientDataJSON),
+							authenticatorData: WA._toB64url(r.authenticatorData),
+							signature: WA._toB64url(r.signature),
+							userHandle: r.userHandle ? WA._toB64url(r.userHandle) : null
+						}
+					};
+					var slots = (purpose === 'step_up') ? ['stepUp', 'userId'] : ['loggedIn', 'userId'];
+					Q.req('Users/webauthn', slots, function (err2, res2) {
+						var fem = Q.firstErrorMessage(err2, res2);
+						if (fem) { return callback(fem); }
+						if (res2.slots.userId) { Q.nonce = Q.cookie('Q_nonce') || Q.nonce; }
+						// extensionResults carry PRF/largeBlob output for the
+						// client-side key layer; they are never sent to the server
+						callback(null, Q.extend({}, res2.slots, { extensionResults: ext, credentialId: cred.id }));
+					}, {
+						method: 'post',
+						loadExtras: 'session',
+						fields: Q.extend({ response: payload, purpose: purpose },
+							options.token ? { token: options.token } : {})
+					});
+				}).catch(function (e) { callback((e && e.message) || 'passkey request was cancelled'); });
+			});
+		},
+		/**
+		 * Satisfy a pending sensitive-action intent with a user-verified passkey.
+		 * @method stepUp
+		 * @param {String} token the pending intent token
+		 * @param {Function} callback receives (err, slots)
+		 */
+		stepUp: function (token, callback) {
+			this.authenticate({ purpose: 'step_up', token: token }, callback);
+		},
+		/**
+		 * Client-side key layer. A per-user data-encryption key (DEK) is wrapped
+		 * by a secret the client derives, in this order of preference:
+		 * PRF output from the authenticator, a largeBlob, a device key in
+		 * IndexedDB, or a password. The server stores only the wrapped key and
+		 * the PRF salt -- never the secret or the DEK.
+		 * @class Users.WebAuthn.secret
+		 */
+		secret: {
+			/**
+			 * Derive a wrapping key (CryptoKey, AES-GCM) from the strongest
+			 * mechanism available for a just-completed assertion.
+			 * @method deriveWrappingKey
+			 * @param {Object} assertion the slots object from authenticate()
+			 * @param {Object} [options] { password } for the password fallback
+			 * @return {Promise} resolves to { key: CryptoKey, mechanism: String }
+			 */
+			deriveWrappingKey: function (assertion, options) {
+				options = options || {};
+				var ext = (assertion && assertion.extensionResults) || {};
+				var subtle = window.crypto && window.crypto.subtle;
+				if (!subtle) { return Promise.reject('WebCrypto not available'); }
+				var self = this;
+				// 1. PRF
+				var prf = ext.prf && ext.prf.results && ext.prf.results.first;
+				if (prf) {
+					return self._importAes(prf).then(function (k) {
+						return { key: k, mechanism: 'prf' };
+					});
+				}
+				// 2. largeBlob (read)
+				if (ext.largeBlob && ext.largeBlob.blob) {
+					return self._importAes(ext.largeBlob.blob).then(function (k) {
+						return { key: k, mechanism: 'largeBlob' };
+					});
+				}
+				// 3. device key in IndexedDB
+				return self._deviceKey().then(function (k) {
+					if (k) { return { key: k, mechanism: 'indexeddb' }; }
+					// 4. password
+					if (options.password) {
+						return self._fromPassword(options.password).then(function (pk) {
+							return { key: pk, mechanism: 'password' };
+						});
+					}
+					return Promise.reject('no key-derivation mechanism available');
+				});
+			},
+			_importAes: function (buf) {
+				return window.crypto.subtle.importKey('raw',
+					buf.byteLength === 32 ? buf : buf.slice(0, 32),
+					{ name: 'AES-GCM' }, false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
+			},
+			_fromPassword: function (password) {
+				var enc = new TextEncoder();
+				var subtle = window.crypto.subtle;
+				return subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey'])
+					.then(function (base) {
+						return subtle.deriveKey({
+							name: 'PBKDF2',
+							salt: enc.encode('Users/webauthn/pwsalt'),
+							iterations: 310000, hash: 'SHA-256'
+						}, base, { name: 'AES-GCM', length: 256 }, false,
+						['wrapKey', 'unwrapKey', 'encrypt', 'decrypt']);
+					});
+			},
+			_deviceKey: function () {
+				// get-or-create a non-extractable AES key stored in IndexedDB
+				return new Promise(function (resolve) {
+					if (!window.indexedDB) { return resolve(null); }
+					var open = indexedDB.open('Users.WebAuthn', 1);
+					open.onupgradeneeded = function () { open.result.createObjectStore('keys'); };
+					open.onerror = function () { resolve(null); };
+					open.onsuccess = function () {
+						var db = open.result;
+						var tx = db.transaction('keys', 'readonly');
+						var g = tx.objectStore('keys').get('deviceKey');
+						g.onsuccess = function () {
+							if (g.result) { return resolve(g.result); }
+							window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 },
+								false, ['wrapKey', 'unwrapKey', 'encrypt', 'decrypt'])
+							.then(function (k) {
+								var tx2 = db.transaction('keys', 'readwrite');
+								tx2.objectStore('keys').put(k, 'deviceKey');
+								tx2.oncomplete = function () { resolve(k); };
+								tx2.onerror = function () { resolve(k); };
+							});
+						};
+						g.onerror = function () { resolve(null); };
+					};
+				});
+			},
+			/**
+			 * Generate a fresh per-user DEK, wrap it with the derived key, and
+			 * store the wrapped bytes on the credential.
+			 * @method enroll
+			 * @param {String} credentialId
+			 * @param {Object} assertion the slots object from authenticate()
+			 * @param {Object} [options] { password }
+			 * @param {Function} callback (err, { mechanism })
+			 */
+			enroll: function (credentialId, assertion, options, callback) {
+				if (typeof options === 'function') { callback = options; options = {}; }
+				var self = this;
+				var subtle = window.crypto.subtle;
+				self.deriveWrappingKey(assertion, options).then(function (w) {
+					return subtle.generateKey({ name: 'AES-GCM', length: 256 }, true,
+						['encrypt', 'decrypt']).then(function (dek) {
+						var iv = window.crypto.getRandomValues(new Uint8Array(12));
+						return subtle.wrapKey('raw', dek, w.key, { name: 'AES-GCM', iv: iv })
+							.then(function (wrapped) {
+								var out = new Uint8Array(12 + wrapped.byteLength);
+								out.set(iv, 0); out.set(new Uint8Array(wrapped), 12);
+								return { wrapped: Users.WebAuthn._toB64url(out.buffer), mechanism: w.mechanism };
+							});
+					});
+				}).then(function (res) {
+					Q.req('Users/webauthn', ['enrolled'], function (err, data) {
+						var fem = Q.firstErrorMessage(err, data);
+						if (fem) { return callback(fem); }
+						callback(null, data.slots.enrolled);
+					}, {
+						method: 'put',
+						fields: { credentialId: credentialId, wrappedKey: res.wrapped, mechanism: res.mechanism }
+					});
+				}).catch(function (e) { callback((e && e.message) || String(e)); });
+			},
+			/**
+			 * Fetch the wrapped key for a credential and unwrap it to the DEK.
+			 * @method restore
+			 * @param {String} credentialId
+			 * @param {Object} assertion the slots object from authenticate()
+			 * @param {Object} [options] { password }
+			 * @param {Function} callback (err, CryptoKey)
+			 */
+			restore: function (credentialId, assertion, options, callback) {
+				if (typeof options === 'function') { callback = options; options = {}; }
+				var self = this;
+				var subtle = window.crypto.subtle;
+				Q.req('Users/webauthn', ['secret'], function (err, data) {
+					var fem = Q.firstErrorMessage(err, data);
+					if (fem) { return callback(fem); }
+					var bundle = data.slots.secret;
+					if (!bundle.wrappedKey) { return callback('no wrapped key enrolled'); }
+					self.deriveWrappingKey(assertion, options).then(function (w) {
+						var raw = new Uint8Array(Users.WebAuthn._fromB64url(bundle.wrappedKey));
+						var iv = raw.slice(0, 12), body = raw.slice(12);
+						return subtle.unwrapKey('raw', body, w.key, { name: 'AES-GCM', iv: iv },
+							{ name: 'AES-GCM' }, true, ['encrypt', 'decrypt']);
+					}).then(function (dek) {
+						callback(null, dek);
+					}).catch(function (e) { callback((e && e.message) || String(e)); });
+				}, { method: 'get', fields: { secret: 1, credentialId: credentialId } });
+			}
+		}
+	};
+
+	/**
 	 * Methods for user intents
 	 * @class Users.Intent
 	 */
