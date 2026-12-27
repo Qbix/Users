@@ -1,0 +1,23 @@
+-- Users plugin 1.8 — WebAuthn / passkey credentials
+
+CREATE TABLE IF NOT EXISTS `{{prefix}}passkey` (
+  `credentialId` varbinary(255) NOT NULL COMMENT 'base64url credential id',
+  `userId` varbinary(31) NOT NULL DEFAULT '' COMMENT 'owning user id',
+  `publicKey` text NOT NULL COMMENT 'COSE public key material',
+  `signCount` bigint(20) unsigned NOT NULL DEFAULT 0 COMMENT 'authenticator signature counter',
+  `aaguid` varchar(63) NOT NULL DEFAULT '' COMMENT 'authenticator model id (hex)',
+  `transports` varchar(255) NOT NULL DEFAULT '[]' COMMENT 'json transports hint',
+  `rpId` varchar(255) NOT NULL DEFAULT '' COMMENT 'relying-party id bound at registration',
+  `backupEligible` tinyint(1) NOT NULL DEFAULT 0,
+  `backupState` tinyint(1) NOT NULL DEFAULT 0,
+  `uv` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'whether user verification was performed',
+  `nickname` varchar(255) NOT NULL DEFAULT '' COMMENT 'user-facing label',
+  `secretMechanism` varchar(31) NOT NULL DEFAULT 'none' COMMENT 'prf|largeBlob|indexeddb|password|none',
+  `prfSalt` varchar(255) NOT NULL DEFAULT '' COMMENT 'base64 PRF salt',
+  `wrappedKey` text NOT NULL COMMENT 'client-wrapped per-user key (opaque)',
+  `insertedTime` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updatedTime` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `lastUsedTime` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`credentialId`),
+  KEY `idx_passkey_userId` (`userId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WebAuthn / passkey credentials';

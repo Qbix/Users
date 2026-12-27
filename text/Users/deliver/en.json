@@ -1,0 +1,14 @@
+{
+	"connected": {
+		"Subject": "An account was connected to yours",
+		"Intro": "This account was just connected to yours and can now log in as you:",
+		"IfNotYou": "If that wasn't you,",
+		"Disconnect": "disconnect it"
+	},
+	"confirm": {
+		"Subject": "Please confirm a change to your account",
+		"Please": "To continue, please confirm that you want to",
+		"Approve": "Yes, go ahead",
+		"Ignore": "If you didn't request this, ignore this message and nothing will change."
+	}
+}

@@ -1052,6 +1052,14 @@ Q.exports(function (Users, priv) {
 						if (location.search.includes('handoff=yes')) {
 							var scheme = Q.getObject([Q.info.platform, Q.info.app, 'scheme'], Users.apps);
 							location.href = scheme + '#' + platform + 'Login=1';
+						} else if (Users.login.handlers[platform]) {
+							// the platform plugin knows how to start its own login
+							var appIds = {};
+							appIds[platform] = appId;
+							Users.login.handlers[platform](Q.extend({}, options, {
+								appIds: appIds,
+								usingPlatforms: usingPlatforms
+							}), _authenticate, _onCancel);
 						} else {
 							Users.authenticate(platform, _onConnect, _onCancel, {
 								scope: options.scope,
@@ -1060,6 +1068,10 @@ Q.exports(function (Users, priv) {
 						}
 						return false;
 					});
+					if (Users.login.handlers[platform]
+					&& Users.login.handlers[platform].preload) {
+						Users.login.handlers[platform].preload();
+					}
 
 			}
 			return $button;

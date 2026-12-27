@@ -360,6 +360,14 @@ abstract class Users extends Base_Users
 				// authenticated xid, and clear their xid
 				$authenticated = 'connected';
 				$ui = Users::identify($platformApp, $xid);
+				if ($ui and $ui->userId and $ui->userId != $user->id) {
+					// SECURITY: this platform account is already linked to a different
+					// user. Refuse to move it silently; a genuine move must be an
+					// explicit, separately-authorized disconnect + reconnect.
+					throw new Users_Exception_AlreadyLinked(array(
+						'platform' => $platform, 'xid' => $xid
+					));
+				}
 				if ($ui) {
 					$u = $ui->userId == $user->id ? $user : new Users_User();
 					$u->id = $ui->userId;
@@ -383,6 +391,13 @@ abstract class Users extends Base_Users
 					"userId" => $user->id
 				))->fetchDbRows();
 				foreach ($userExternalFroms as $userExternalFrom) {
+					if ($userExternalFrom->xid === $xid
+					and $userExternalFrom->userId != $user->id) {
+						// same guard, in case the quick-lookup row was out of sync
+						throw new Users_Exception_AlreadyLinked(array(
+							'platform' => $platform, 'xid' => $xid
+						));
+					}
 					$userExternalFrom->remove();
 					$otherUser = Users_User::fetch($userExternalFrom->userId);
 					$otherUser->clearXid($platformApp);
@@ -545,6 +560,13 @@ abstract class Users extends Base_Users
 		$externalFrom->userId = $user->id;
 		Users::$cache['platformUserData'] = null; // in case some other user is saved later
 		Users::$cache['authenticated'] = $authenticated;
+		if ($authenticated === 'connected') {
+			try {
+				self::notifyConnected($user, $platformApp, $externalFrom);
+			} catch (\Throwable $e) {
+				Q::log("Users::notifyConnected failed: " . $e->getMessage());
+			}
+		}
 		Users::$cache['user'] = $user;
 		Users::$cache['externalFrom'] = $externalFrom;
 
@@ -2192,6 +2214,9 @@ abstract class Users extends Base_Users
 		return $authorized;
 	}
 	
+	// Per-request cache. A class property, so persistent servers can reset it.
+	protected static $capability_c = null;
+
 	/**
 	 * Get the capability object that will be sent in "Q.plugins.Users.capability" 
 	 * It will be signed and used in some requests.
@@ -2201,13 +2226,12 @@ abstract class Users extends Base_Users
 	 */
 	static function capability()
 	{
-		static $c = null;
-		if (!isset($c)) {
+		if (!isset(self::$capability_c)) {
 			$duration = Q_Config::expect('Users', 'capability', 'duration');
 			$time = floor(Q::millisecondsStarted() / 1000);
-			$c = new Q_Capability(array(), array(), $time, $time + $duration);
+			self::$capability_c = new Q_Capability(array(), array(), $time, $time + $duration);
 		}
-		return $c;
+		return self::$capability_c;
 	}
 	
 	static function hashing($identifier, $type = null)
@@ -2673,6 +2697,169 @@ abstract class Users extends Base_Users
 		);
 		Q::event('Users/metas', array(), 'before', false, $metas);
 		return $metas;
+	}
+
+	/**
+	 * Gate a sensitive action behind out-of-band confirmation. If the action is
+	 * configured under Users/sensitive, store it as a pending intent and deliver
+	 * a confirmation link to the user, then return the token so the caller can
+	 * stop. Otherwise returns false and the caller performs the action normally.
+	 * The action is performed later by Users/after/Users_intent_complete, once
+	 * the link is opened in the user's logged-in session.
+	 * @method requireConfirmation
+	 * @static
+	 * @param {string} $action e.g. "Users/removeIdentifier"
+	 * @param {array} $instructions parameters needed to perform it later
+	 * @param {array} [$options]
+	 *   @param {string} [$options.label] human phrase shown in the notice
+	 * @return {string|false} the intent token if confirmation was sent, else false
+	 */
+	static function requireConfirmation($action, $instructions = array(), $options = array())
+	{
+		if (!Q_Config::get('Users', 'sensitive', $action, false)) {
+			return false;
+		}
+		$user = Users::loggedInUser(true);
+		$secret = bin2hex(random_bytes(16));
+		$intent = new Users_Intent();
+		$intent->token = Users::db()->uniqueId(Users_Intent::table(), 'token');
+		$intent->action = $action;
+		$intent->userId = $user->id;
+		$intent->sessionId = Q_Session::id();
+		$instructions['secret'] = hash('sha256', $secret);
+		$instructions['label'] = Q::ifset($options, 'label', $action);
+		$intent->instructions = Q::json_encode($instructions);
+		$intent->startTime = new Db_Expression('CURRENT_TIMESTAMP');
+		$intent->endTime = new Db_Expression('CURRENT_TIMESTAMP + INTERVAL 3600 SECOND');
+		$intent->save();
+		$url = Q_Request::baseUrl() . '/Users/intent?approve=' . urlencode($intent->token)
+			. '&s=' . urlencode($secret);
+		// Deliver the confirmation to the user's OWN verified out-of-band channels
+		// (email, mobile) -- not an auto-picked push device, which could be the
+		// very device under attack. Copy/subject come from text/Users/deliver.
+		$text = Q_Text::get('Users/deliver');
+		$fields = array_merge(array('label' => $instructions['label'], 'url' => $url),
+			is_array($text) ? $text : array());
+		$subject = array('Users/deliver', array('confirm', 'Subject'));
+		$sent = false;
+		if ($user->emailAddress) {
+			try {
+				$email = new Users_Email(array('address' => $user->emailAddress));
+				$email->sendMessage($subject, 'Users/email/confirm.handlebars', $fields);
+				$sent = true;
+			} catch (\Throwable $e) { Q::log("Users::requireConfirmation email: " . $e->getMessage()); }
+		}
+		if ($user->mobileNumber) {
+			try {
+				$mobile = new Users_Mobile(array('number' => $user->mobileNumber));
+				$mobile->sendMessage('Users/mobile/confirm.handlebars', $fields);
+				$sent = true;
+			} catch (\Throwable $e) { Q::log("Users::requireConfirmation mobile: " . $e->getMessage()); }
+		}
+		if (!$sent and !$user->emailAddress and !$user->mobileNumber) {
+			// No verified channel to prove control on, so the change can't be gated.
+			$intent->remove();
+			throw new Q_Exception(
+				"To confirm this change, add a verified email or phone number first.",
+				array('emailAddress', 'mobileNumber')
+			);
+		}
+		return $intent->token;
+	}
+
+	/**
+	 * Tell a user that an external account was connected to theirs, with a link
+	 * to undo it. Uses their email, mobile number and devices, never the
+	 * external account which was just connected.
+	 * @method notifyConnected
+	 * @static
+	 * @param {Users_User} $user
+	 * @param {string} $platformApp
+	 * @param {Users_ExternalFrom} $externalFrom
+	 * @return {string} the link to undo the connection
+	 */
+	static function notifyConnected($user, $platformApp, $externalFrom)
+	{
+		$xid = $externalFrom->xid;
+		$account = "$platformApp $xid";
+		if ($name = $externalFrom->get('accountName', null)) {
+			$account .= " ($name)";
+		}
+		$intent = new Users_Intent();
+		$intent->token = Users::db()->uniqueId(Users_Intent::table(), 'token');
+		$intent->action = 'Users/disconnect';
+		$intent->userId = $user->id;
+		$intent->sessionId = '';
+		$intent->instructions = Q::json_encode(array(
+			'platformApp' => $platformApp, 'xid' => $xid,
+			'sessionId' => Q_Session::id(), 'account' => $account
+		));
+		$intent->startTime = new Db_Expression('CURRENT_TIMESTAMP');
+		$intent->endTime = new Db_Expression('CURRENT_TIMESTAMP + INTERVAL 604800 SECOND');
+		$intent->save();
+		$url = Q_Request::baseUrl() . '/Users/intent?disconnect=' . urlencode($intent->token);
+		// Notify on the user's own verified channels (email, mobile, devices) -
+		// NEVER the external account that was just connected. Copy and subject
+		// come from text/Users/deliver, templates are handlebars.
+		$text = Q_Text::get('Users/deliver');
+		$fields = array_merge(compact('account', 'url'), is_array($text) ? $text : array());
+		$subject = array('Users/deliver', array('connected', 'Subject'));
+		if ($user->emailAddress) {
+			try {
+				$email = new Users_Email(array('address' => $user->emailAddress));
+				$email->sendMessage($subject, 'Users/email/connected.handlebars', $fields);
+			} catch (\Throwable $e) {
+				Q::log("Users::notifyConnected email: " . $e->getMessage());
+			}
+		}
+		if ($user->mobileNumber) {
+			try {
+				$mobile = new Users_Mobile(array('number' => $user->mobileNumber));
+				$mobile->sendMessage('Users/mobile/connected.handlebars', $fields);
+			} catch (\Throwable $e) {
+				Q::log("Users::notifyConnected mobile: " . $e->getMessage());
+			}
+		}
+		foreach (Users_Device::select()->where(array('userId' => $user->id))->fetchDbRows() as $device) {
+			try {
+				$device->pushNotification(array('alert' => array(
+					'title' => Q::ifset($fields, 'connected', 'Subject', 'Account connected'),
+					'body' => $account
+				), 'url' => $url));
+			} catch (\Throwable $e) { /* one bad device should not stop the rest */ }
+		}
+		Q::event('Users/connected', compact('user', 'platformApp', 'xid', 'url'), 'after');
+		return $url;
+	}
+
+	/**
+	 * Remove an external account from a user
+	 * @method disconnect
+	 * @static
+	 * @param {string} $userId
+	 * @param {string} $platformApp of the form "$platform_$appId"
+	 * @param {string} $xid
+	 * @param {string} [$sessionId] a session to end, such as the one which connected it
+	 */
+	static function disconnect($userId, $platformApp, $xid, $sessionId = null)
+	{
+		$user = Users_User::fetch($userId, true);
+		list($platform) = explode('_', $platformApp, 2);
+		if ($user->getXid($platformApp) === (string)$xid) {
+			$user->clearXid($platformApp);
+			$user->save();
+		}
+		if ($ui = self::identify($platformApp, $xid, null)) {
+			if ($ui->userId === $userId) {
+				$ui->remove();
+			}
+		}
+		Users_ExternalFrom::delete()->where(array(
+			'platform' => $platform, 'userId' => $userId, 'xid' => $xid
+		))->execute();
+		if ($sessionId) {
+			Users_Session::delete()->where(array('id' => $sessionId))->execute();
+		}
 	}
 
 	/**

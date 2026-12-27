@@ -51,6 +51,9 @@ interface Users_ExternalFrom_Interface
  */
 class Users_ExternalFrom extends Base_Users_ExternalFrom
 {
+	// Per-request cache. A class property, so persistent servers can reset it.
+	protected static $authenticate_result = array();
+
 	/**
 	 * Checks the request and cookies to possibly find information about
 	 * an external platform app user. How this is done depends on the platform.
@@ -67,7 +70,6 @@ class Users_ExternalFrom extends Base_Users_ExternalFrom
 	 */
 	static function authenticate($platform, $appId = null)
 	{
-		static $result = array();
 		if (!isset($appId)) {
 			$appId = Q::app();
 		}
@@ -75,14 +77,14 @@ class Users_ExternalFrom extends Base_Users_ExternalFrom
 		$appIdForAuth = !empty($appInfo['appIdForAuth'])
 			? $appInfo['appIdForAuth']
 			: $appInfo['appId'];
-		if (isset($result[$platform][$appIdForAuth])) {
-			return $result[$platform][$appIdForAuth];
+		if (isset(self::$authenticate_result[$platform][$appIdForAuth])) {
+			return self::$authenticate_result[$platform][$appIdForAuth];
 		}
 		$className = "Users_ExternalFrom_".ucfirst($platform);
 		if (!class_exists($className, true)) {
 			throw new Q_Exception_MissingClass(@compact('className'));
 		}
-		return $result[$platform][$appIdForAuth] = call_user_func(array($className, 'authenticate'), $appId);
+		return self::$authenticate_result[$platform][$appIdForAuth] = call_user_func(array($className, 'authenticate'), $appId);
 	}
 
 	/**

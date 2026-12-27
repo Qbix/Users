@@ -22,6 +22,20 @@
  */
 function Users_intent_response()
 {
+    if (Q_Request::method() === 'POST' and (isset($_POST['confirmIntent'])
+    or isset($_POST['finishIntent']) or isset($_POST['disconnect']))) {
+        return false; // already handled in Users/intent/post
+    }
+    if (!Q_Request::isAjax() and (isset($_GET['finish'])
+    or isset($_GET['disconnect']) or isset($_GET['disconnected']))) {
+        echo Users_intent_response_page();
+        return false;
+    }
+    if (!Q_Request::isAjax() and isset($_GET['confirm'])) {
+        echo Users_intent_response_confirm($_GET['confirm']);
+        return false;
+    }
+
     if (Q_Request::isAjax()) {
         // just get a new token and capability
         Q_Request::requireOrigin(true);
@@ -90,9 +104,11 @@ function Users_intent_response()
 	$intents = Q::ifset($_SESSION, 'Users', 'intents', array());
     $intents[] = $intent->token;
     $_SESSION['Users']['intents'] = $intents;
+    // SECURITY: appInfo (server) must override request-supplied interpolate,
+    // so a caller can't retarget the redirect to another bot or host.
     $params = array_merge(
-        $info, 
-        $interpolate,  
+        $interpolate,
+        $info,
         $intent->getAllInstructions(),
         array('token' => $intent->token)
     );
@@ -112,4 +128,69 @@ function Users_intent_response()
         Q_Response::redirect($url);
     }
     return false; // to prevent XSS, don't return anything to JS, simply redirect the user
+}
+/**
+ * A standalone page asking whether to log in. Changes nothing by itself.
+ */
+function Users_intent_response_confirm($token)
+{
+    $expected = is_string($token)
+        ? Q::ifset($_SESSION, 'Users', 'intentConfirm', $token, null)
+        : null;
+    $intent = $expected ? Users_Intent::fetch($token) : null;
+    $user = ($intent and $intent->isValid() and empty($intent->completedTime))
+        ? Users_User::fetch($intent->targetUserId(), false)
+        : null;
+    if (!$user) {
+        throw new Q_Exception_Expired();
+    }
+    Q_Response::header('Cache-Control: no-store');
+    Q_Response::header('X-Frame-Options: DENY');
+    Q_Response::header("Content-Security-Policy: frame-ancestors 'none'");
+    $current = Users::loggedInUser(false, false);
+    return Q::view('Users/content/confirmIntent.php', array(
+        'name' => $user->username ? $user->username : $user->id,
+        'currentName' => $current ? ($current->username ? $current->username : $current->id) : null,
+        'action' => Q_Request::baseUrl() . '/Users/intent',
+        'token' => $token,
+        'secret' => $expected['secret'],
+        'nonce' => Q_Session::calculateNonce(),
+        'cancel' => Q_Request::baseUrl()
+    ));
+}
+
+/**
+ * Standalone pages: type the number, or disconnect an external account
+ */
+function Users_intent_response_page()
+{
+    Q_Response::header('Cache-Control: no-store');
+    Q_Response::header('X-Frame-Options: DENY');
+    Q_Response::header("Content-Security-Policy: frame-ancestors 'none'");
+    $base = Q_Request::baseUrl();
+    $fields = array('action' => $base . '/Users/intent', 'home' => $base,
+        'nonce' => Q_Session::calculateNonce());
+    if (isset($_GET['disconnected'])) {
+        return Q::view('Users/content/disconnect.php', $fields + array('done' => true));
+    }
+    $token = (string)Q::ifset($_GET, 'finish', Q::ifset($_GET, 'disconnect', ''));
+    $intent = Users_Intent::fetch($token);
+    if (!$intent or !$intent->isValid()) {
+        throw new Q_Exception_Expired();
+    }
+    if (isset($_GET['finish'])) {
+        if (!$intent->getInstruction('finish') or $intent->sessionId !== Q_Session::id()) {
+            throw new Q_Exception_Expired();
+        }
+        return Q::view('Users/content/finishIntent.php', $fields + array('token' => $token));
+    }
+    if ($intent->action !== 'Users/disconnect' or !empty($intent->completedTime)) {
+        throw new Q_Exception_Expired();
+    }
+    $secret = bin2hex(random_bytes(16));
+    $_SESSION['Users']['intentConfirm'][$token] = array('secret' => $secret);
+    return Q::view('Users/content/disconnect.php', $fields + array(
+        'done' => false, 'token' => $token, 'secret' => $secret,
+        'account' => $intent->getInstruction('account')
+    ));
 }

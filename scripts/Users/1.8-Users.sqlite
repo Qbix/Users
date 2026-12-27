@@ -1,0 +1,24 @@
+-- Users plugin 1.8 — WebAuthn / passkey credentials
+-- {{prefix}} is substituted by Qbix at install time.
+
+CREATE TABLE IF NOT EXISTS {{prefix}}passkey (
+    credentialId TEXT NOT NULL DEFAULT '',
+    userId TEXT NOT NULL DEFAULT '',
+    publicKey TEXT NOT NULL DEFAULT '',
+    signCount INTEGER NOT NULL DEFAULT 0,
+    aaguid TEXT NOT NULL DEFAULT '',
+    transports TEXT NOT NULL DEFAULT '[]',
+    rpId TEXT NOT NULL DEFAULT '',
+    backupEligible INTEGER NOT NULL DEFAULT 0,
+    backupState INTEGER NOT NULL DEFAULT 0,
+    uv INTEGER NOT NULL DEFAULT 0,
+    nickname TEXT NOT NULL DEFAULT '',
+    secretMechanism TEXT NOT NULL DEFAULT 'none',
+    prfSalt TEXT NOT NULL DEFAULT '',
+    wrappedKey TEXT NOT NULL DEFAULT '',
+    insertedTime TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedTime TEXT NULL DEFAULT NULL,
+    lastUsedTime TEXT NULL DEFAULT NULL,
+    PRIMARY KEY (credentialId)
+);
+CREATE INDEX IF NOT EXISTS idx_passkey_userId ON {{prefix}}passkey (userId);

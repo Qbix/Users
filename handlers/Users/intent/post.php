@@ -25,6 +25,21 @@
  */
 function Users_intent_post()
 {
+	if (isset($_POST['finishIntent'])) {
+		$intent = Users_Intent::fetch((string)$_POST['finishIntent'], true);
+		$base = Q_Request::baseUrl();
+		Q_Response::redirect($intent->finish(Q::ifset($_POST, 'number', ''))
+			? ($intent->url ? $intent->url : $base)
+			: $base . '/Users/intent?finish=' . urlencode($intent->token));
+		return;
+	}
+	if (isset($_POST['disconnect'])) {
+		return Users_intent_post_disconnect($_POST['disconnect']);
+	}
+	if (isset($_POST['confirmIntent'])) {
+		return Users_intent_post_confirm($_POST['confirmIntent']);
+	}
+
 	Q_Request::requireFields(array('capability'), true);
 	$capability = new Q_Capability($_REQUEST['capability']);
 
@@ -77,4 +92,56 @@ function Users_intent_post()
 	// Return minimal info (AJAX-safe)
 	Q_Response::setSlot('intent', $intent->exportArray());
 	Q_Response::setSlot('capability', $socketCapability->exportArray());
+}
+/**
+ * The person pressed Continue on the confirmation page. The secret was stored
+ * in their own session when that page was requested, so another site cannot
+ * submit this form for them.
+ */
+function Users_intent_post_confirm($token)
+{
+	$expected = Q::ifset($_SESSION, 'Users', 'intentConfirm', $token, null);
+	$secret = Q::ifset($_POST, 'secret', '');
+	if (!$expected or !is_string($secret)
+	or !hash_equals($expected['secret'], $secret)) {
+		throw new Users_Exception_NotAuthorized();
+	}
+	unset($_SESSION['Users']['intentConfirm'][$token]);
+
+	$intent = Users_Intent::fetch($token, true);
+	if (!$intent->isValid() or !$intent->claim()) {
+		throw new Q_Exception_Expired();
+	}
+	$intent->accept(array(
+		'evenIfCompleted' => true,
+		'newSessionId' => true
+	));
+	Q_Response::redirect($expected['then']);
+}
+
+/**
+ * Undo a connection to an external account, from the link in the notice.
+ * Also ends the session in which the account was connected.
+ */
+function Users_intent_post_disconnect($token)
+{
+	$expected = Q::ifset($_SESSION, 'Users', 'intentConfirm', $token, null);
+	$secret = Q::ifset($_POST, 'secret', '');
+	if (!$expected or !is_string($secret)
+	or !hash_equals($expected['secret'], $secret)) {
+		throw new Users_Exception_NotAuthorized();
+	}
+	unset($_SESSION['Users']['intentConfirm'][$token]);
+	$intent = Users_Intent::fetch($token, true);
+	if ($intent->action !== 'Users/disconnect'
+	or !$intent->isValid() or !$intent->claim()) {
+		throw new Q_Exception_Expired();
+	}
+	Users::disconnect(
+		$intent->userId,
+		$intent->getInstruction('platformApp'),
+		$intent->getInstruction('xid'),
+		$intent->getInstruction('sessionId')
+	);
+	Q_Response::redirect(Q_Request::baseUrl() . '/Users/intent?disconnected=1');
 }

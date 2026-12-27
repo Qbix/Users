@@ -1,0 +1,23 @@
+-- Users plugin 1.8 — WebAuthn / passkey credentials
+
+CREATE TABLE IF NOT EXISTS {{prefix}}passkey (
+    "credentialId" varchar(255) NOT NULL DEFAULT '',
+    "userId" varchar(31) NOT NULL DEFAULT '',
+    "publicKey" text NOT NULL DEFAULT '',
+    "signCount" bigint NOT NULL DEFAULT 0,
+    "aaguid" varchar(63) NOT NULL DEFAULT '',
+    "transports" varchar(255) NOT NULL DEFAULT '[]',
+    "rpId" varchar(255) NOT NULL DEFAULT '',
+    "backupEligible" smallint NOT NULL DEFAULT 0,
+    "backupState" smallint NOT NULL DEFAULT 0,
+    "uv" smallint NOT NULL DEFAULT 0,
+    "nickname" varchar(255) NOT NULL DEFAULT '',
+    "secretMechanism" varchar(31) NOT NULL DEFAULT 'none',
+    "prfSalt" varchar(255) NOT NULL DEFAULT '',
+    "wrappedKey" text NOT NULL DEFAULT '',
+    "insertedTime" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedTime" timestamp NULL DEFAULT NULL,
+    "lastUsedTime" timestamp NULL DEFAULT NULL,
+    PRIMARY KEY ("credentialId")
+);
+CREATE INDEX IF NOT EXISTS idx_passkey_userId ON {{prefix}}passkey ("userId");

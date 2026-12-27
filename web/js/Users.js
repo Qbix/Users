@@ -556,6 +556,13 @@
 	 */
 	Users.login.handlers = {};
 
+	/**
+	 * State shared with platform plugins whose methods take part in logging in
+	 * @property {Object} priv
+	 * @private
+	 */
+	Users.priv = priv;
+
 	Users.onComplete = new Q.Event();
 
 	/**
@@ -1238,7 +1245,12 @@
 		var appId = Q.info.app;
 		for (var platform in Users.apps) {
 			var platformAppId = Users.getPlatformAppId(platform, appId);
-			if (platformAppId) Q.handle(Users.init[platform]);
+			// an app can set loadWhenNeeded to keep a platform's libraries off
+			// every page, and have them load when the user first logs in with it
+			if (platformAppId
+			&& !Q.getObject([platform, appId, 'loadWhenNeeded'], Users.apps)) {
+				Q.handle(Users.init[platform]);
+			}
 		}
 		Users.OAuth.redirectUri = Q.action('Users/oauthed');
 

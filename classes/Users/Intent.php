@@ -62,6 +62,9 @@ class Users_Intent extends Base_Users_Intent
 		);
 	}
 
+	// Per-request cache. A class property, so persistent servers can reset it.
+	protected static $capability_c = null;
+
 	/**
 	 * Generate a unique token that can be used for intents.
 	 * Then sign capability and return it.
@@ -74,16 +77,15 @@ class Users_Intent extends Base_Users_Intent
 	static function capability($data = array())
 	{
 		$data['token'] = self::generateToken();
-		static $c = null;
-		if (!isset($c)) {
+		if (!isset(self::$capability_c)) {
 			$duration = Q_Config::expect('Users', 'capability', 'duration');
 			$time = floor(Q::millisecondsStarted() / 1000);
-			$c = new Q_Capability(
+			self::$capability_c = new Q_Capability(
 				array('Users/intent'), 
 				$data, $time, $time + $duration
 			);
 		}
-		return $c;
+		return self::$capability_c;
 	}
 
 	/**
@@ -165,6 +167,8 @@ class Users_Intent extends Base_Users_Intent
 	 * Accept the intent and set user from intent as the logged-in user
 	 * @method accept
 	 * @param {array} [$options]
+	 * @param {boolean} [$options.newSessionId] Pass true to move to a new session id
+	 *   when logging in, so that whoever knew the old id does not share the login.
 	 * @param {array} [$options.copySessionFields] Array of session fields to copy
 	 * 	from original session to current session
 	 * @param {array} [$options.evenIfCompleted] Pass true to log user in even if intent
@@ -180,7 +184,7 @@ class Users_Intent extends Base_Users_Intent
 		}
 		if ((!$intent->wasRetrieved() and !$intent->retrieve())
 		or Users::db()->fromDateTime($intent->endTime) < time()
-		or (!empty($options['evenIfCompleted']) and !empty($intent->completedTime))) {
+		or (empty($options['evenIfCompleted']) and !empty($intent->completedTime))) {
 			return false;
 		}
 		$userId = $content = $session = null;
@@ -204,7 +208,9 @@ class Users_Intent extends Base_Users_Intent
 		if ($userId) {
 			// if user was logged into session that generated intent,
 			// set them as logged-in user here too, before connecting telegram user
-			Users::setLoggedInUser($userId, array('keepSessionId' => true));
+			Users::setLoggedInUser($userId, array(
+				'keepSessionId' => empty($options['newSessionId'])
+			));
 		}
 		if ($content and !empty($options['copySessionFields'])) {
 			Q::take($content, $options['copySessionFields'], $_SESSION);
@@ -226,7 +232,8 @@ class Users_Intent extends Base_Users_Intent
 			return false;
 		}
 		if ((!$intent->wasRetrieved() and !$intent->retrieve())
-		or !empty($intent->completedTime)) {
+		or !empty($intent->completedTime)
+		or !$intent->isValid()) {
 			return false;
 		}
 		$user = Users::loggedInUser(false, false);
@@ -246,7 +253,16 @@ class Users_Intent extends Base_Users_Intent
 				if (empty($content['Users']['loggedInUser']['id'])) {
 					// user wasn't logged in on original session, so let's
 					// set current user as logged-in on the original session, too
-					$content['Users']['switchToLoggedInUserId'] = $user->id;
+					if ($intent->action === 'Users/authenticate'
+					and $intent->sessionId !== Q_Session::id()) {
+						// Approved somewhere else. Whoever started this may not
+						// be the person who approved it, so the original browser
+						// has to prove they are together. See finish()
+						$content['Users']['pendingIntent'] = $intent->token;
+						$pending = $intent->awaitFinish($user->id);
+					} else {
+						$content['Users']['switchToLoggedInUserId'] = $user->id;
+					}
 					$session->setContent($content);
 					$session->save();
 				}
@@ -262,6 +278,21 @@ class Users_Intent extends Base_Users_Intent
 		));
 
 		Q::event('Users/intent/complete', compact('intent', 'session', 'user'), 'after');
+		if (!empty($pending)) {
+			/**
+			 * The approving device should be told the number, or be given the link
+			 * which finishes the login if opened in the original browser.
+			 * @event Users/intent/pending {after}
+			 * @param {Users_Intent} intent
+			 * @param {string} number
+			 * @param {string} returnUrl
+			 */
+			Q::event('Users/intent/pending', array(
+				'intent' => $intent,
+				'number' => $pending['number'],
+				'returnUrl' => $pending['returnUrl']
+			), 'after');
+		}
 		return true;
 	}
 	/**
@@ -315,6 +346,106 @@ class Users_Intent extends Base_Users_Intent
 				Users_Intent::table(), 'token'
 			);
 		}
+	}
+
+	/**
+	 * Record that a login was approved elsewhere and is waiting for the
+	 * original browser.
+	 * @method awaitFinish
+	 * @protected
+	 * @param {string} $userId
+	 * @return {array} with "number" and "returnUrl"
+	 */
+	protected function awaitFinish($userId)
+	{
+		$number = sprintf('%04d', random_int(0, 9999));
+		$secret = bin2hex(random_bytes(16));
+		$this->setInstruction('finish', array(
+			'userId' => $userId,
+			'number' => $number,
+			'secretHash' => hash('sha256', $secret),
+			'attempts' => 0
+		));
+		$this->save();
+		$url = $this->url ? $this->url : Q_Request::baseUrl();
+		$url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query(array(
+			'Q.Users.intent' => $this->token,
+			'Q.Users.return' => $secret
+		), '', '&');
+		return array('number' => $number, 'returnUrl' => $url);
+	}
+
+	/**
+	 * Log in the browser which started the intent, after it was approved
+	 * elsewhere. Needs the number shown on the approving device, or the secret
+	 * from the return link. Only the original session can do this.
+	 * @method finish
+	 * @param {string|null} $number
+	 * @param {string|null} [$secret]
+	 * @return {boolean}
+	 */
+	function finish($number, $secret = null)
+	{
+		$finish = $this->getInstruction('finish');
+		if (!$finish or !$this->sessionId
+		or $this->sessionId !== Q_Session::id()
+		or !$this->isValid()) {
+			return false;
+		}
+		$ok = ((is_string($secret) && hash_equals($finish['secretHash'], hash('sha256', $secret)))
+			|| (is_string($number) and hash_equals((string)$finish['number'], trim($number))));
+		if (!$ok) {
+			// three wrong numbers void the approval
+			$finish['attempts'] = $finish['attempts'] + 1;
+			$this->setInstruction('finish', $finish['attempts'] < 3 ? $finish : null);
+			$this->save();
+			return false;
+		}
+		$this->setInstruction('finish', null);
+		$this->save();
+		unset($_SESSION['Users']['pendingIntent']);
+		Users::setLoggedInUser($finish['userId']);
+		return true;
+	}
+
+	/**
+	 * The user who would become logged in if this intent were accepted
+	 * @method targetUserId
+	 * @return {string|null}
+	 */
+	function targetUserId()
+	{
+		if ($this->userId) {
+			return $this->userId;
+		}
+		if ($this->sessionId) {
+			$session = new Users_Session();
+			$session->id = $this->sessionId;
+			if ($session->retrieve()) {
+				$content = json_decode($session->content, true);
+				return Q::ifset($content, 'Users', 'loggedInUser', 'id', null);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Atomically mark the intent completed, so that only one request can use it
+	 * @method claim
+	 * @return {boolean} true only for the request that claimed it
+	 */
+	function claim()
+	{
+		$claimed = Users_Intent::update()
+			->set(array('completedTime' => new Db_Expression('CURRENT_TIMESTAMP')))
+			->where(array('token' => $this->token, 'completedTime' => null))
+			->execute()
+			->rowCount();
+		if ($claimed !== 1) {
+			return false;
+		}
+		$this->retrieve(null, array('ignoreCache' => true));
+		return true;
 	}
 
 	/**

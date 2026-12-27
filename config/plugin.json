@@ -2,7 +2,7 @@
 	"Q": {
 		"pluginInfo": {
 			"Users": {
-				"version": "1.7",
+				"version": "1.8",
 				"compatible": "1.0",
 				"requires": {"Q": "1.0"},
 				"permissions": ["Users/icons"],
@@ -48,7 +48,8 @@
 			"Users/transaction/mined/Users/templates/R1/Community/factory/produce": ["Users/after/Users_transaction_mined/Users_templates_R1_Community_factory/produce"],
 			"Users/email/sendMessage": ["Users/after/Users_email_sendMessage"],
 			"Users/mobile/sendMessage": ["Users/after/Users_mobile_sendMessage"],
-			"Db/Row/Users_User/saveExecute": ["Users/after/Users_User_saveExecute"]
+			"Db/Row/Users_User/saveExecute": ["Users/after/Users_User_saveExecute"],
+			"Users/intent/complete": ["Users/after/Users_intent_complete"]
 		},
 		"routes@start": {
 			"Q/uploads/Users/:userId/icon/:timestamp/:size.png": {"mobile": "Users", "action": "missingIcon"},
@@ -197,6 +198,22 @@
 		}
 	},
 	"Users": {
+		"sensitive": {
+			"Users/removeIdentifier": true
+		},
+		"webauthn": {
+			"rpId": null,
+			"origins": [],
+			"algorithms": [-7, -257],
+			"userVerification": {
+				"login": "preferred",
+				"step_up": "required"
+			},
+			"residentKey": "preferred",
+			"attestation": "none",
+			"challengeSeconds": 300,
+			"timeout": 120000
+		},
 		"apps": {
 			"platforms": [],
 			"web3": {

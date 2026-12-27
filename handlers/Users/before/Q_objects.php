@@ -118,17 +118,73 @@ function Users_before_Q_objects(&$params)
 	// 	Q_Response::redirect($newUrl);
 	// }
 
+	// The session may not be started yet on a plain page load
+	if (Q_Request::method() === 'GET' and !Q_Request::isAjax()
+	and Q_Session::requestedId()) {
+		Q_Session::start();
+	}
+
+	// Confirming a sensitive action from a link we delivered out of band.
+	// Needs both the session (logged in as the user) and the secret (proof of
+	// control of the channel the link was sent to).
+	if (!empty($_GET['approve']) and isset($_GET['s'])) {
+		$base = Q_Request::baseUrl();
+		$ai = Users_Intent::fetch($_GET['approve']);
+		$au = Users::loggedInUser(false, false);
+		if ($ai and $au and $ai->userId === $au->id
+		and $ai->isValid() and empty($ai->completedTime)) {
+			$stored = $ai->getInstruction('secret');
+			if ($stored and hash_equals((string)$stored, hash('sha256', (string)$_GET['s']))) {
+				$ai->complete();
+			}
+		}
+		Q_Response::redirect($base);
+		return;
+	}
+
+	// Back from the approving device, in the browser which started the intent
+	if ($secret = Q_Request::special('Users.return')
+	and $intent = Users_Intent::fetch(Q_Request::special('Users.intent', ''))
+	and $intent->finish(null, $secret)) {
+		Q_Response::redirect($intent->url ? $intent->url : Q_Request::baseUrl());
+		return;
+	}
+	// An approval is waiting for this browser: ask for the number, once
+	if (!empty($_SESSION['Users']['pendingIntent'])
+	and Q_Request::method() === 'GET' and !Q_Request::isAjax()
+	and !Users::loggedInUser(false, false)) {
+		$pending = $_SESSION['Users']['pendingIntent'];
+		unset($_SESSION['Users']['pendingIntent']);
+		Q_Response::redirect(Q_Request::baseUrl() . '/Users/intent?finish=' . urlencode($pending));
+		return;
+	}
+
 	if ($token = Q_Request::special('Users.intent')
-	and $intent = Users_Intent::fetch($token)) {
+	and $intent = Users_Intent::fetch($token)
+	and $intent->action !== 'Users/bridge') { // see Users_before_Q_responseExtras
 		if (!$intent->isValid()) {
 			throw new Q_Exception_Expired();
 		}
-		// SECURITY DECISION: evenIfCompleted=true allows replay of leaked
-		// intent tokens. Remove unless a specific flow requires re-acceptance,
-		// in which case bind to session/origin to prevent replay from elsewhere.
-		$intent->accept(array(
-			'evenIfCompleted' => true
-		));
+		if (!empty($intent->completedTime)) {
+			return; // already used: it logs nobody in
+		}
+		$target = $intent->targetUserId();
+		$current = Users::loggedInUser(false, false);
+		if ($target and (!$current or $current->id !== $target)) {
+			// Following a link must never change who is logged in.
+			// Ask first, on a page which only shows the question.
+			Q_Session::setNonce();
+			$base = Q_Request::baseUrl();
+			$then = preg_replace('/([?&])Q(\.|_|%2E)Users(\.|_|%2E)intent=[^&]*&?/i', '$1', Q_Request::url(true));
+			$then = rtrim($then, '?&');
+			$_SESSION['Users']['intentConfirm'][$intent->token] = array(
+				'secret' => bin2hex(random_bytes(16)),
+				'then' => Q::startsWith($then, $base) ? $then : $base
+			);
+			Q_Response::redirect($base . '/Users/intent?confirm=' . urlencode($intent->token));
+			return;
+		}
+		$intent->accept();
 		Q_Response::setScriptData('Q.plugins.Users.intent', $intent->exportArray());
 	}
 }

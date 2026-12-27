@@ -186,8 +186,15 @@ Q.exports(function (Users, priv) {
 			// slotNames = [], the server returns {} for slots, and the
 			// check below silently bailed out every single time --
 			// which is why returning to the browser never refreshed.
-			Q.req('Users/loggedInUser', ['user'], function (err, response) {
+			Q.req('Users/loggedInUser', ['user', 'finishUrl'], function (err, response) {
 				var user = Q.getObject('slots.user', response);
+				var finishUrl = Q.getObject('slots.finishUrl', response);
+				if (finishUrl) {
+					// approved elsewhere: go and type the number
+					_stopWaiting();
+					location.href = finishUrl;
+					return;
+				}
 				if (!user || Users.loggedInUserId() == user.id) {
 					return;
 				}

@@ -743,9 +743,28 @@ class Users_User extends Base_Users_User
 	 * @throws Users_Exception_LastIdentifier
 	 * @return {boolean} whether something was removed
 	 */
+	/**
+	 * Count the user's usable login identifiers: verified (active) emails and
+	 * mobiles, plus connected external platforms. Used to protect the last one.
+	 * @method identifierCount
+	 * @return {integer}
+	 */
+	function identifierCount()
+	{
+		$userId = $this->id;
+		$emails = count(Users_Email::select()->where(array('userId'=>$userId,'state'=>'active'))->fetchDbRows());
+		$mobiles = count(Users_Mobile::select()->where(array('userId'=>$userId,'state'=>'active'))->fetchDbRows());
+		$xids = count(Users_ExternalFrom::select()->where(array('userId'=>$userId))->fetchDbRows());
+		return $emails + $mobiles + $xids;
+	}
+
 	function removeIdentifier($identifier)
 	{
 		$identifierType = Users::identifierType($identifier, $normalized);
+		if ($this->identifierCount() <= 1) {
+			// SECURITY: never strand a user with no way to log in
+			throw new Users_Exception_LastIdentifier();
+		}
 
 		if ($identifierType == 'email') {
 			$this->removeEmail($identifier);
@@ -1435,6 +1454,9 @@ class Users_User extends Base_Users_User
 		Q_Utils::rmdir($uploadsDir);
 	}
 
+	// Per-request cache. A class property, so persistent servers can reset it.
+	protected static $lastActiveTime_result = array();
+
 	/**
 	 * Call this function to get a timestamp of when the user was last seen.
 	 * This is here so "before" hooks can override it with more introspective logic.
@@ -1446,9 +1468,8 @@ class Users_User extends Base_Users_User
 	 */
 	static function lastActiveTime($userId)
 	{
-		static $result = array();
-		if (isset($result[$userId])) {
-			return $result[$userId];
+		if (isset(self::$lastActiveTime_result[$userId])) {
+			return self::$lastActiveTime_result[$userId];
 		}
 
 		/**
@@ -1459,14 +1480,14 @@ class Users_User extends Base_Users_User
 		$lastActiveTime = Q::event('Users/User/lastActiveTime', compact('userId'), 'before');
 
 		if (isset($lastActiveTime)) {
-			return $result[$userId] = $lastActiveTime;
+			return self::$lastActiveTime_result[$userId] = $lastActiveTime;
 		}
 
 		$user = Users_User::fetch($userId, true);
 		if (empty($user->updatedTime)) {
-			return $result[$userId] = 0;
+			return self::$lastActiveTime_result[$userId] = 0;
 		}
-		return $result[$userId] = Users::db()->fromDateTime($user->updatedTime);
+		return self::$lastActiveTime_result[$userId] = Users::db()->fromDateTime($user->updatedTime);
 	}
 
 	/**
