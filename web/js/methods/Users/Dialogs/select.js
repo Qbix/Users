@@ -19,6 +19,7 @@ Q.exports(function (Users, priv) {
 
         var selectedContact = null;
         Q.Dialogs.push({
+            emoji: '👤',
             title: allOptions.text.title.interpolate({
                 displayName: allOptions.displayName
             }),

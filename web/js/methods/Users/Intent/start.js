@@ -117,6 +117,7 @@ Q.exports(function (Users, priv) {
 
 			if (!Q.info.isMobile && !options.skip.QR) {
 				var dialog = Q.Dialogs.push({
+					emoji: '📱',
 					title: "Scan this code to continue",
 					onActivate: function (container) {
 						Q.addScript("{{Q}}/js/qrcode/qrcode.js", function () {

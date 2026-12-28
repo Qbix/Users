@@ -27,6 +27,7 @@ Q.exports(function (Users) {
 	 */
 	return function Users_bridgeResolve(conflict) {
 		Q.Dialogs.push({
+			emoji: '🔀',
 			title: Q.text.Users.bridgeConflict.title,
 			content: Q.text.Users.bridgeConflict.message,
 			apply: false,

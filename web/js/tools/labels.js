@@ -204,6 +204,7 @@ Q.Tool.define("Users/labels", function Users_labels_tool(options) {
                 isEdit 
                 ?
                     {
+                        emoji: Q.getObject('emoji', options) || '🏷️',
                         title: tool.text.editLabel,
                         template: {
                             name: "Users/labels/manage/edit",
@@ -219,6 +220,7 @@ Q.Tool.define("Users/labels", function Users_labels_tool(options) {
                     }
                 :
                     {
+                        emoji: Q.getObject('emoji', options) || '🏷️',
                         title: state.canAdd ? state.canAdd : tool.text.newLabel,
                         template: {
                             name: "Users/labels/manage/add",
@@ -354,6 +356,7 @@ Q.Tool.define("Users/labels", function Users_labels_tool(options) {
                                 var label = $canManageButton.data('label')
                                 
                                 Q.Dialogs.push({
+                                    emoji: '🔑',
                                     title: tool.text.canManageDialogTitle,
                                     apply: true,
                                     content: Q.Tool.setUpElementHTML('div', 'Users/labels', {

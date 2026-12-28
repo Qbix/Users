@@ -83,6 +83,7 @@ Q.exports(function (Users, priv) {
 			adapter.render(context, content_div, function () {
 
 				Q.Dialogs.push({
+					emoji: '✏️',
 					title: title,
 					content: content_div,
 					onActivate: function () {
@@ -118,6 +119,7 @@ Q.exports(function (Users, priv) {
 			});
 
 			Q.Dialogs.push({
+				emoji: '✏️',
 				title: title,
 				content: content_div,
 				onActivate: function () {

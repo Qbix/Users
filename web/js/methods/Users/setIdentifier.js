@@ -167,6 +167,7 @@ Q.exports(function (Users, priv, _doCancel, _handleXid, _doAuthenticate) {
 		options.className && classNames.push(options.className);
 		identifierType === 'web3' && classNames.push('Users_setIdentifier_web3');
 		setIdentifier_setupDialog.dialog = Q.Dialogs.push({
+			emoji: options.emoji || '📧',
 			title: options.title || Q.text.Users.setIdentifier.title,
 			content: $(step1_div),
 			elementId: 'Users_setIdentifier_dialog',

@@ -146,6 +146,7 @@ Q.exports(function (Users, priv) {
             var text = params.text[0];
 
             Q.Dialogs.push({
+                emoji: '📇',
                 title: text.title,
                 template: {
                     name: o.templateName,

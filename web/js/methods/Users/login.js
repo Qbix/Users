@@ -896,6 +896,7 @@ Q.exports(function (Users, priv) {
 			});
 
 			Q.Users.login.dialog = login_setupDialog.dialog = Q.Dialogs.push({
+				emoji: '👋',
 				title: title,
 				content: $('<div />').append($explanation, step1_div, step2_div),
 				elementId: 'Users_login_dialog',
@@ -1143,6 +1144,7 @@ Q.exports(function (Users, priv) {
 			Q.handle(options.onDialog, this, [step1_div, null]);
 
 			Q.Users.login.dialog = login_setupDialog.dialog = Q.Dialogs.push({
+				emoji: '👋',
 				title: title,
 				content: $('<div />').append($explanation, step1_div),
 				elementId: 'Users_login_dialog',

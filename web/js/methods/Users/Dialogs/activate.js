@@ -17,6 +17,7 @@ Q.exports(function (Users, priv) {
             return false;
         }
         Q.Dialogs.push(Q.extend(options, {
+            emoji: Q.getObject('emoji', options) || '✉️',
             url: activateLink,
             className: 'Users_activate_dialog',
             onActivate: {"Users.Dialogs.activate": function () {

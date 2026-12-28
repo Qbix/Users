@@ -121,6 +121,7 @@ Q.Tool.define("Users/web3/community", function Users_web3_community_tool(options
                     }
                 } else {
                     Q.Dialogs.push({
+                        emoji: '🏘️',
                         title: tool.text.title.createCommunity,
                         className: "Users_web3_community_composer",
                         template: {
