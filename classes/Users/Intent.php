@@ -251,18 +251,12 @@ class Users_Intent extends Base_Users_Intent
 			if ($session->retrieve()) {
 				$content = json_decode($session->content, true);
 				if (empty($content['Users']['loggedInUser']['id'])) {
-					// user wasn't logged in on original session, so let's
-					// set current user as logged-in on the original session, too
-					if ($intent->action === 'Users/authenticate'
-					and $intent->sessionId !== Q_Session::id()) {
-						// Approved somewhere else. Whoever started this may not
-						// be the person who approved it, so the original browser
-						// has to prove they are together. See finish()
-						$content['Users']['pendingIntent'] = $intent->token;
-						$pending = $intent->awaitFinish($user->id);
-					} else {
-						$content['Users']['switchToLoggedInUserId'] = $user->id;
-					}
+					// User wasn't logged in on the original session, so log them in
+					// there right away. The session-fixation concern -- binding an
+					// already-bound xid to a different userId -- is refused in
+					// Users::authenticate, so no out-of-band "finish" step is needed
+					// and cross-session logins (e.g. Telegram Mini App) work directly.
+					$content['Users']['switchToLoggedInUserId'] = $user->id;
 					$session->setContent($content);
 					$session->save();
 				}
@@ -278,21 +272,6 @@ class Users_Intent extends Base_Users_Intent
 		));
 
 		Q::event('Users/intent/complete', compact('intent', 'session', 'user'), 'after');
-		if (!empty($pending)) {
-			/**
-			 * The approving device should be told the number, or be given the link
-			 * which finishes the login if opened in the original browser.
-			 * @event Users/intent/pending {after}
-			 * @param {Users_Intent} intent
-			 * @param {string} number
-			 * @param {string} returnUrl
-			 */
-			Q::event('Users/intent/pending', array(
-				'intent' => $intent,
-				'number' => $pending['number'],
-				'returnUrl' => $pending['returnUrl']
-			), 'after');
-		}
 		return true;
 	}
 	/**
