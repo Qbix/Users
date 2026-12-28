@@ -392,16 +392,24 @@ abstract class Users extends Base_Users
 				))->fetchDbRows();
 				foreach ($userExternalFroms as $userExternalFrom) {
 					if ($userExternalFrom->xid === $xid
+					and $userExternalFrom->userId
 					and $userExternalFrom->userId != $user->id) {
-						// same guard, in case the quick-lookup row was out of sync
+						// same guard, in case the quick-lookup row was out of sync.
+						// A null/empty userId is an orphaned row, NOT a link to another
+						// user -- mirrors the $ui->userId null-check on the guard above.
 						throw new Users_Exception_AlreadyLinked(array(
 							'platform' => $platform, 'xid' => $xid
 						));
 					}
 					$userExternalFrom->remove();
+					if (!$userExternalFrom->userId) {
+						continue; // orphaned row: no other user to clear
+					}
 					$otherUser = Users_User::fetch($userExternalFrom->userId);
-					$otherUser->clearXid($platformApp);
-					$otherUser->save();
+					if ($otherUser) {
+						$otherUser->clearXid($platformApp);
+						$otherUser->save();
+					}
 				}
 
 				// clear users_external_to for xid and for userId, because than we will add row for current user with current xid
