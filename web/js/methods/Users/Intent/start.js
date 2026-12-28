@@ -205,7 +205,7 @@ Q.exports(function (Users, priv) {
 				Q.loadUrl(location.href, {
 					slotNames: Q.info.slotNames,
 					loadExtras: 'all',
-					ignoreDialogs: true,
+					// ignoreDialogs: true,
 					ignorePage: false,
 					ignoreHistory: true,
 					quiet: true,

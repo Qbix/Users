@@ -26,12 +26,17 @@ Users.Socket = {
 	clients: {},
 
 	/**
+	 * Sockets keyed by host, port
+	 */
+	sockets: {},
+
+	/**
 	 * Start http server if needed, and start listening to socket.
 	 * Use this instead of Q.Socket
 	 * This also attaches a few event handlers for Users events.
 	 * @method listen
 	 * @param {Object} options Can be any options for the server.listen() in socket.io,
-	 *    as well as the following options:
+	 *	as well as the following options:
 	 * @param {Object} options.host Set the hostname to listen on
 	 * @param {Object} options.port Set the port to listen on
 	 * @param {Object} options.https If you use https, pass https options here (see Q.listen)
@@ -44,6 +49,9 @@ Users.Socket = {
 			console.warn("Users.listen: socket missing");
 			return null;
 		}
+
+		Users.sockets[host] = Users.sockets[host] || {};
+		Users.sockets[host][port] = socket;
 
 		socket.io.of('/Q').use(function (client, next) {
 			// NOTE: the Q.Socket middleware already ran, and set
@@ -221,7 +229,8 @@ Users.Socket = {
 	},
 
 	/**
-	 * Emits an event to room's socket.io clients that are currently connected
+	 * Emits an event to room's socket.io clients that were connected
+	 * on all hosts and ports.
 	 * @method emitToTopic
 	 * @static
 	 * @param {String} topicId The id of the room
@@ -230,13 +239,18 @@ Users.Socket = {
 	 * @return {Boolean} Whether any socket clients were connected at all
 	 */
 	emitToTopic: function (topicId, event, data) {
-		var args = Array.prototype.slice.call(arguments, 1);
-		var room = Q.Socket.io.of('/Q').to(topicId);
-		room.emit.apply(room, args);
-		return !Q.isEmpty(Users.Socket.clients[topicId]);
+		for (var host in Users.Socket.sockets) {
+			for (var port in Users.Socket.sockets[host]) {
+				var socket = Users.Socket.sockets[host][port];
+				var args = Array.prototype.slice.call(arguments, 1);
+				var room = socket.io.of('/Q').to(topicId);
+				room.emit.apply(room, args);
+				return !Q.isEmpty(Users.Socket.clients[topicId]);
+			}
+		}
 	},
 
-    /**
+	/**
 	 * Whether this client's capability entitles it to a topic.
 	 * Deny by default; plugins opt topics in by handling the event.
 	 * @method authorize
@@ -258,7 +272,7 @@ Users.Socket = {
 	 * @method join
 	 */
 	join: function (client, topicId) {
-		client.join(topicId);              // socket.io's own room
+		client.join(topicId);			  // socket.io's own room
 		var m = Users.Socket.clients;
 		(m[topicId] = m[topicId] || {})[client.id] = client;
 		return true;
