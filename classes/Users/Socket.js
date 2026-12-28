@@ -50,8 +50,9 @@ Users.Socket = {
 			return null;
 		}
 
-		Users.sockets[host] = Users.sockets[host] || {};
-		Users.sockets[host][port] = socket;
+		var host = options.host, port = options.port;
+		Users.Socket.sockets[host] = Users.Socket.sockets[host] || {};
+		Users.Socket.sockets[host][port] = socket;
 
 		socket.io.of('/Q').use(function (client, next) {
 			// NOTE: the Q.Socket middleware already ran, and set
@@ -239,15 +240,15 @@ Users.Socket = {
 	 * @return {Boolean} Whether any socket clients were connected at all
 	 */
 	emitToTopic: function (topicId, event, data) {
+		var args = Array.prototype.slice.call(arguments, 1);
 		for (var host in Users.Socket.sockets) {
 			for (var port in Users.Socket.sockets[host]) {
 				var socket = Users.Socket.sockets[host][port];
-				var args = Array.prototype.slice.call(arguments, 1);
 				var room = socket.io.of('/Q').to(topicId);
 				room.emit.apply(room, args);
-				return !Q.isEmpty(Users.Socket.clients[topicId]);
 			}
 		}
+		return !Q.isEmpty(Users.Socket.clients[topicId]);
 	},
 
 	/**
