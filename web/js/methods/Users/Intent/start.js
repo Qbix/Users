@@ -94,6 +94,7 @@ Q.exports(function (Users, priv) {
 					});
 				}
 			}, {
+				sync: true, // can't be aborted by window.location change below
 				method: 'post',
 				fields: fields
 			});
