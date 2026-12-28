@@ -1501,7 +1501,9 @@
 		if (!options.auth || !options.auth.capability) {
 			return false;
 		}
-		var c = JSON.parse(options.auth.capability);
+		var c = typeof options.auth.capability === 'string'
+			? JSON.parse(options.auth.capability)
+			: options.auth.capability;
 		if (Q.isEmpty(c.permissions)) {
 			return false;
 		}
