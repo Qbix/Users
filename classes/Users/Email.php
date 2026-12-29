@@ -155,7 +155,8 @@ class Users_Email extends Base_Users_Email
 			}
 
 			if ($transport) {
-				$email = new Zend_Mail();
+				// UTF-8, so names and text in any language arrive as written (Zend_Mail defaults to ISO-8859-1)
+				$email = new Zend_Mail('UTF-8');
 				$email->setFrom(reset($from), next($from));
 				if (isset($options['name'])) {
 					$email->addTo($emailAddress, $options['name']);
